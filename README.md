@@ -1,100 +1,190 @@
-# Codegeist 2026 (Atlassian)
+# Atlas — Codegeist 2026 Entry
 
-## Entry Atlas
-A Forge remote agent that:
-1. Listens for `jira.issue_updated` events (agent-assigned issues)
-2. Grounds in the **Teamwork Graph** (goals, links, decisions)
-3. Runs a BYO-LLM agent loop inside Forge remote functions
-4. Writes back **gated** actions (triage, code-review draft)
-5. Exposes the agent as an **MCP server** (Junie, JetBrains Air)
-6. Appends a **Forge Agent Log** audit row to a Jira custom field
+A Forge app built for **Codegeist 2026 (Atlassian, $120K+ pool)**. Atlas is
+a named agent that plugs into Rovo and external MCP clients, reads Jira
+issues + their Teamwork Graph context, and acts on them — with every write
+gated on a human "Ship it" confirmation.
 
-## Layout
+## What Atlas Does
+
+Three Jira-oriented skills, each a `rovo:action` and an MCP tool:
+
+| Skill | Read | Write | Gate |
+|---|---|---|---|
+| `triage_issue` | issue, history, TWG | `jira.update_issue` (priority, labels) | **YES — human ship-it** |
+| `draft_code_review` | issue, code description | `jira.add_comment` (markdown) | NO (comment-only) |
+| `build_test_plan` | issue + TWG context (epic, links, components) | `jira.add_comment` (Given/When/Then) | NO (comment-only) |
+
+Every Jira write is gated at the agent boundary. If `shipItConfirmed` is
+`false` (the default for all external MCP calls), the write is refused
+in-flight and the LLM receives the REFUSED block + retry instruction. The
+gate is a boundary check, not a prompt trick.
+
+## BYO-LLM Only
+
+Atlas makes **zero Forge LLM platform calls**. The only LLM call path is
+the operator-supplied OpenAI-compatible endpoint:
+
+```
+ATLAS_LLM_BASE_URL=https://...
+ATLAS_LLM_API_KEY=sk-...
+ATLAS_LLM_MODEL=gpt-4o-class
+```
+
+This is a hard policy, not a default. We deliberately excluded Forge LLMs.
+
+## Stack
+
+- `@forge/api` **v8.5.1** (real SDK surface: `api.requestJira` + `route` + `api.asApp()`)
+- TypeScript 5, `forge.config.js` + `.forge/*.cts` manifests
+- vitest (9 tests, < 300 ms)
+- JSON-RPC 2.0 MCP server (protocol version `2025-03-26`)
+
+No Forge LLM. No external service (BYO LLM key is the only secret).
+
+## Quick Start
+
+```bash
+npm install
+npx tsc --noEmit            # 0 errors
+npx vitest run              # 9/9 tests, < 300 ms
+
+# Deploy (requires a Forge Developer Space; CLI runs non-interactively for agents):
+#   forge login              # (you do this on your terminal)
+#   forge create atlas --preset=rovo-agent-skill -y
+#   forge tunnel             # (you do this; agent orchestrates over MCP/webhook)
+#   forge install local
+```
+
+## Repo Layout
+
 ```
 codegeist2026/
 ├── .forge/
 │   ├── local.config.cts          # local app manifest (issue panel + dialog)
-│   └── remote.config.cts         # remote app manifest (webhooks + MCP)
+│   └── remote.config.cts         # remote app manifest (webhooks + MCP + assets)
 ├── src/
-│   ├── index.ts                  # Forge remote-function entrypoint
+│   ├── index.ts                  # Forge entrypoint (routes, webTrigger)
 │   └── lib/
-│       ├── agent-loop.ts         # self-contained agent kernel + BYO-LLM client
-│       ├── jira-access.ts        # Jira v3 via @forge/apis
-│       ├── mcp-server.ts         # JSON-RPC 2.0 MCP tools/list + tools/call
+│       ├── agent-loop.ts         # kernel: BYO-LLM, tool loop, ship-it gate, AgentTrace
+│       ├── jira-access.ts        # real @forge/api v8.5.1: api.requestJira + asApp()
+│       ├── mcp-server.ts         # JSON-RPC 2.0: 6 tools (3 skills + 3 Jira primitives)
 │       ├── types.ts              # shared types
+│       ├── schemas.ts            # JSON Schemas for each skill output
 │       └── skills/
-│           ├── triage-issue.ts   # rovo:action skill (Sets priority + comment)
-│           └── draft-code-review.ts  # rovo:action skill (comment-only)
-├── package.json
+│           ├── triage-issue.ts       # rovo:action + MCP (gated update_issue)
+│           ├── draft-code-review.ts  # rovo:action + MCP (comment-only)
+│           └── build-test-plan.ts    # rovo:action + MCP (comment-only, consumes TWG)
+│       └── twg/
+│           └── teamwork-graph.ts  # EAP-free TWG adapter (Jira REST v3, issuelinks, customfield_10014)
+├── src/tests/
+│   ├── gate.test.ts              # proves ship-it gate blocks / allows correctly
+│   ├── mcp.test.ts               # MCP wire-format round-trip, protocol version, tool list
+│   └── test-plan.test.ts         # TWG consumed; comment-only (no update_issue)
+├── docs/
+│   ├── devpost-explanation.md    # 2-page submission deliverable (draft)
+│   └── day1-progress-log.md      # day-by-day status, decisions needed
+├── forge.config.js
 ├── tsconfig.json
-├── forge.config.js               # glue that points Forge CLI at the two .cts manifests
-└── .gitignore
+├── vitest.config.ts
+└── package.json
 ```
 
-## Bonuses we aim for
-- **Best Agents (Rovo/Assignable)** - `rovo:agentConnector` + reusable `rovo:action`
-- **Best Atlassian MCP** - agent exposed as an MCP server
-- **Best Teamwork Graph** - consumes and writes TWG data
-- **Best Marketplace** (stretch) - seeded listing if we have time
+## The Ship-It Gate (How It Works)
 
-## Prerequisites (needed before Forge login)
-1. Pre-push hook for the Atlassian Jira plugin (required for `forge tunnel`).
-2. An Atlassian Free / Team Jira site with Forge enabled.
-3. Forge CLI v10.x installed: `npm i -g @forge/cli@^10.0.0`
-4. Set env:
-   ```
-   export ATLAS_LLM_BASE_URL=https://api.openai.com/v1
-   export ATLAS_LLM_API_KEY=sk-...
-   export ATLAS_LLM_MODEL=gpt-4o-mini
-   ```
-5. In the Jira admin: Add a **Text area (multi-line)** custom field
-   named **`Forge Agent Log`** so the agent has a per-issue audit trail.
+In `agent-loop.ts`:
 
-## Day-1 quickstart (human leads)
-1. `cd workspace/codegeist2026`
-2. `npm install`
-3. `forge login` (OAuth in browser)
-4. `forge init --remote`  # generates src/index.ts from the manifest we wrote
-5. `forge tunnel`         # starts local dev; check `/health`
-6. `forge create`          # spins up a new Jira site under your account
-7. `forge install local`   # installs our local panel app
-8. `forge install remote`  # installs our remote webhook app
-
-## Dev workflow
-```
-npm run test          # vitest runs agent-loop + mcp-server unit tests
-npm run lint
+```ts
+const tc = parsed.toolCall;
+if (tc.name === "jira.update_issue" && !ctx.shipItConfirmed) {
+  trace.push({ kind: "blocked", model: content,
+               parsed: { tool: tc.name, args: tc.args, reasoning: "(blocked)" } });
+  results.push({
+    tool: tc.name,
+    observation:
+      "BLOCKED: 'jira.update_issue' requires human confirmation (shipIt=true). "
+      + "Request the user to click 'Ship it' in the Rovo/Forge UI to approve "
+      + "this change, then retry.",
+  });
+  continue;   // the LLM sees the REFUSED block and can retry
+}
 ```
 
-## Demo (day-10)
-- New Jira site, empty project
-- Paste a ticket (via `forge create`) or just create one
-- Click "Atlas > Triage" in the issue panel
-- Watch the agent run: comment appears with triage, then Ship-it prompts,
-  then priority updates when confirmed
-- Toggle to "Draft code review" - a structured markdown review is appended
-- Switch to the MCP tab in JetBrains Air, connect to the Atlas MCP endpoint
-  at the Forge tunnel URL, and invoke `atlas.triage_issue` from there
-- Cut to <5 min, upload to YouTube (public)
+`gate.test.ts` proves both paths:
+- `shipItConfirmed: false` → block fires, **no** Jira boundary call, trace has `blocked`, summary still produced
+- `shipItConfirmed: true` → write reaches the Jira boundary with correct fields
 
-## Guardrails (hard-cod)
-- Every `jira.update_issue` call from the agent is **rejected at the harness
-  level** unless `ctx.shipItConfirmed === true`.
-- Forge Agent Log custom field is app-only: the agent appends to it, never
-  deletes.
-- LLM credentials live in `process.env` (set via Forge remote secrets),
-  never in the repo.
-- BYO-LLM only - we do **not** call Forge LLM APIs (no surprise billing,
-  aligns with the "you do not need Forge LLMs to win" note in the rules).
+## The TWG Adapter
 
-## Open items before submission
-- [ ] Wire the real Forge LLM env into the remote function
-- [ ] Replace mock Forge Agent Log field creation with an Admin UI helper
-- [ ] Add a "Cancel task" button so humans can abort a running agent
-- [ ] Beta: 2-3 external Jira sites, 3 test tickets each
-- [ ] Video + "how to install" doc (ACRA drafts)
-- [ ] Marketplace listing JSON + static assets (stretch)
+EAP-free. Uses Jira REST v3 `issuelinks`, `customfield_10014` (epic link),
+`project`, `components`, `labels` — everything available on any
+Forge-enabled Jira site without EAP whitelist.
 
-## Plan reference
-Full plan: `CODEGEIST_2026_ENTRY_PLAN.md`
-ACRA task: `task_1796510489295_2264` on `opp_1796510489290_7541`
+```ts
+type TwgAdapter = {
+  getContext: (issueKey: string) => Promise<TwgContext>;
+};
+```
+
+When the judge's tenant is EAP-pooled, swap in:
+
+```ts
+api.asUser().requestTeamworkGraph(query, variables)
+```
+
+...in one file (`src/lib/twg/teamwork-graph.ts`). The skill, MCP server,
+and tests all depend on the interface, not the implementation.
+
+## MCP Server
+
+Wire: JSON-RPC 2.0 (protocol version `2025-03-26`).
+Tools exposed (6 total):
+
+| Name | Description |
+|---|---|
+| `atlas.triage_issue` | Triage a Jira issue (gated write) |
+| `atlas.draft_code_review` | Append a code-review comment (comment-only) |
+| `atlas.build_test_plan` | Build a Given/When/Then plan from TWG context (comment-only) |
+| `jira.get_issue` | Fetch a snapshot (key, summary, status, priority, labels, assignee) |
+| `jira.add_comment` | Append a markdown comment |
+| `jira.update_issue` | Update fields (priority, labels, status) — **blocked if `shipIt:false`** |
+
+All `atlas.*` tools are hardcoded to `shipItConfirmed: false` at the MCP
+boundary. A client that wants a write must use the Forge Rovo path (where
+the UI surfaces the "Ship it" button).
+
+## Testing
+
+```bash
+npx tsc --noEmit   # 0 errors (catches any drift from the real @forge/api surface)
+npx vitest run     # 9 tests, < 300 ms, no network, no Forge runtime
+```
+
+The test suite uses a `tsconfig.json` `paths` stub for `@forge/apis`
+(the legacy multi-package import surface) so the tests run without a
+Forge runtime. The **real** code imports from `@forge/api` (singular, the
+v8.5.1 package), which `tsc --noEmit` checks against the actual SDK
+typings. This is important: the stub masks the fake import, but `tsc`
+still enforces the real package's type surface.
+
+## Status (Dec 6, 2026)
+
+| Deliverable | Status |
+|---|---|
+| Agent kernel | ✅ |
+| Jira access (real @forge/api v8.5.1) | ✅ |
+| 3 skills | ✅ |
+| TWG adapter (EAP-free) | ✅ |
+| MCP server (6 tools) | ✅ |
+| Test suite (9 tests) | ✅ |
+| `tsc --noEmit` | ✅ 0 errors |
+| DevPost written explanation | ✅ drafted (human review before day 11) |
+| Day 1 progress log | ✅ |
+| Forge app deployed | ⏳ (blocked on Developer Space creation) |
+| Demo video | ⏳ (day 10) |
+
+See `docs/day1-progress-log.md` for the full log and the decision list.
+
+## License
+
+Private. Submitted to Codegeist 2026.
