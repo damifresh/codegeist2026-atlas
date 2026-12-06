@@ -18,10 +18,14 @@ export type { JiraIssueSnapshot };
 export async function callLLM(
   config: AgentConfig,
   messages: Array<{ role: "system" | "user" | "assistant"; content: string }>,
-  maxTokens = 2048,
-  temperature = 0.2,
+  maxTokens?: number,
+  temperature?: number,
 ): Promise<string> {
   const url = `${config.llm.baseUrl}/chat/completions`;
+  // Explicit args override config.llm.temperature / maxTokens, which in turn
+  // override the kernel defaults. The demo runs cold (0.2) by default.
+  const finalMaxTokens = maxTokens ?? config.llm.maxTokens ?? 2048;
+  const finalTemperature = temperature ?? config.llm.temperature ?? 0.2;
   const res = await fetch(url, {
     method: "POST",
     headers: {
@@ -31,8 +35,8 @@ export async function callLLM(
     body: JSON.stringify({
       model: config.llm.model,
       messages,
-      max_tokens: maxTokens,
-      temperature,
+      max_tokens: finalMaxTokens,
+      temperature: finalTemperature,
     }),
   });
   if (!res.ok) {

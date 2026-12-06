@@ -22,13 +22,20 @@ function getLLMConfig(): AgentConfig["llm"] {
   const baseUrl = process.env.ATLAS_LLM_BASE_URL;
   const apiKey = process.env.ATLAS_LLM_API_KEY;
   const model = process.env.ATLAS_LLM_MODEL;
+  const temperature = process.env.ATLAS_LLM_TEMPERATURE
+    ? parseFloat(process.env.ATLAS_LLM_TEMPERATURE)
+    : undefined;
+  const maxTokens = process.env.ATLAS_LLM_MAX_TOKENS
+    ? parseInt(process.env.ATLAS_LLM_MAX_TOKENS, 10)
+    : undefined;
   if (!baseUrl || !apiKey || !model) {
     throw new Error(
       "Missing ATLAS_LLM_BASE_URL/ATLAS_LLM_API_KEY/ATLAS_LLM_MODEL env vars. " +
-        "Wire them via `forge` remote-secret or `forge tunnel` env.",
+        "Wire them via `forge` remote-secret or `forge tunnel` env. " +
+        "Optional: ATLAS_LLM_TEMPERATURE (default 0.2), ATLAS_LLM_MAX_TOKENS (default 2048).",
     );
   }
-  return { baseUrl, apiKey, model };
+  return { baseUrl, apiKey, model, temperature, maxTokens };
 }
 
 type Handler = (req: {

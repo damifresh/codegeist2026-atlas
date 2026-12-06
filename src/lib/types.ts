@@ -5,6 +5,10 @@ export type LLMConfig = {
   baseUrl: string;
   apiKey: string;
   model: string;
+  /** Optional; falls back to 0.2 (cold, for deterministic demo runs). */
+  temperature?: number;
+  /** Optional; falls back to 2048. */
+  maxTokens?: number;
 };
 
 export type AgentConfig = {
