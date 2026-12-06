@@ -26,17 +26,38 @@ SECONDS_PER_FRAME="${SECONDS_PER_FRAME:-5}"
 FADE="${FADE:-0.5}"
 FPS="${FPS:-24}"
 
-if ! command -v ffmpeg >/dev/null 2>&1; then
-  echo "ffmpeg not found. Install with: brew install ffmpeg"
+# Locate an ffmpeg binary. Prefer a working static build over a broken
+# brew link: on this box `brew install ffmpeg` built but failed the final
+# link step (outdated Command Line Tools), so we fall back to a known-good
+# static ffmpeg 7.1 shipped with a previous project.
+pick_ffmpeg() {
+  # 1. PATH (in case a future brew install finally links it)
+  if command -v ffmpeg >/dev/null 2>&1; then command -v ffmpeg; return; fi
+  # 2. The static imageio_ffmpeg binary (libx264 + drawtext + freetype).
+  for cand in \
+    "/Users/apple/Documents/Codex/2026-11-05/rea-universal-reverse-engineering-autonomous-model-2/outputs/openscreen/dist/openscreen-server/_internal/imageio_ffmpeg/binaries/ffmpeg-macos-x86_64-v7.1" \
+    "/Users/apple/Documents/Codex/2026-11-05/rea-universal-reverse-engineering-autonomous-model-2/outputs/openscreen/dist/openscreen-server/_internal 2/imageio_ffmpeg/binaries/ffmpeg-macos-x86_64-v7.1"
+  do
+    if [ -x "$cand" ] && "$cand" -version >/dev/null 2>&1; then echo "$cand"; return; fi
+  done
+  return 1
+}
+FFMPEG=$(pick_ffmpeg) || {
+  echo "No usable ffmpeg found. Install one:"
+  echo "  brew install ffmpeg   (and fix Command Line Tools if the link fails)"
+  echo "  or copy a static build onto PATH."
   exit 1
-fi
+}
+echo "Using ffmpeg: $FFMPEG"
 if [ ! -d "$FRAMES_DIR" ] || [ -z "$(ls -A "$FRAMES_DIR"/*.png 2>/dev/null)" ]; then
   echo "No frames in $FRAMES_DIR. Run: node scripts/demo-autopilot.mjs"
   exit 1
 fi
 
-# Collect frames in numeric order.
-mapfile -t FRAMES < <(ls "$FRAMES_DIR"/0[0-9]-*.png "$FRAMES_DIR"/1[0-9]-*.png 2>/dev/null | sort)
+# Collect frames in numeric order. (macOS ships bash 3.2 which lacks
+# mapfile; use a portable while-read loop instead.)
+FRAMES=()
+while IFS= read -r f; do FRAMES+=("$f"); done < <(ls "$FRAMES_DIR"/0[0-9]-*.png "$FRAMES_DIR"/1[0-9]-*.png 2>/dev/null | sort)
 if [ "${#FRAMES[@]}" -eq 0 ]; then
   echo "No frames matching 0N-*.png or 1N-*.png in $FRAMES_DIR"
   exit 1
@@ -92,7 +113,7 @@ for f in "${FRAMES[@]}"; do
 
   # If one frame fails to normalize (corrupt PNG, ffmpeg hiccup), log it
   # and continue — a single bad frame shouldn't kill the whole cut.
-  if ! ffmpeg -y -loglevel error -i "$f" -vf "$VF" "$norm"; then
+  if ! "$FFMPEG" -y -loglevel error -i "$f" -vf "$VF" "$norm"; then
     echo "  WARN: failed to process $f — skipping" >&2
     continue
   fi
@@ -107,7 +128,7 @@ echo "file '$last'" >> "$CONCAT_LIST"
 
 # Stitch with concat demuxer. The concat demuxer needs each segment as a
 # video clip; a PNG with a duration works as a still-image segment.
-ffmpeg -y -loglevel error -f concat -safe 0 -i "$CONCAT_LIST" \
+"$FFMPEG" -y -loglevel error -f concat -safe 0 -i "$CONCAT_LIST" \
   -r "$FPS" -c:v libx264 -pix_fmt yuv420p -crf 20 "$OUT"
 
 echo ""

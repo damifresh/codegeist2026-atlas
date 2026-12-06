@@ -1,0 +1,8 @@
+# Generated artifacts (reproducible from frames/ + stitcher):
+atlas-demo-raw.mp4
+_verify-frame.png
+frames/*.png
+!frames/README.md
+captions.lines.txt
+# Keep the one committed proof-of-capture frame:
+!frames/01-board.png
