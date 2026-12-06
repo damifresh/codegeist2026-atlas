@@ -188,8 +188,25 @@ export async function handleMcpRequest(
   req: unknown,
   llm: AgentConfig["llm"],
 ): Promise<JsonRpcResponse> {
-  const body = req as JsonRpc;
-  if (!body || typeof body !== "object") {
+  // Support both:
+  //   1. A parsed JSON-RPC object (normal path — handleMcp extracts event.body)
+  //   2. A raw Forge webtrigger event { body: string, method: "POST", ... }
+  //      (defensive fallback in case Forge passes the event through directly)
+  let body: JsonRpc;
+  if (req !== null && typeof req === "object") {
+    const candidate = req as Record<string, unknown>;
+    if (typeof candidate.body === "string" && !("jsonrpc" in candidate)) {
+      // Raw Forge event — extract and parse the JSON-RPC body
+      try { body = JSON.parse(candidate.body); }
+      catch { return buildError(null, -32600, "invalid JSON-RPC body inside Forge event"); }
+    } else {
+      body = candidate as JsonRpc;
+    }
+  } else {
+    body = req as JsonRpc;
+  }
+
+  if (!body || typeof body !== "object" || !("jsonrpc" in body)) {
     return buildError(null, -32600, "invalid JSON-RPC request");
   }
 

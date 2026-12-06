@@ -88,30 +88,64 @@ export async function buildTestPlan(payload: {
 // Web-trigger handlers (registered in manifest.yml under `webTrigger`)
 // ---------------------------------------------------------------------------
 
-export async function handleMcp(body: unknown): Promise<Record<string, unknown>> {
-  const out = await handleMcpRequest(body, getLLMConfig());
-  return out as Record<string, unknown>;
+// Web-trigger handlers must return a WebTriggerResponse:
+//   { statusCode: number, headers: Record<string, string[]>, body: string }
+// This is NOT the same as a Rovo action handler (which returns a plain object).
+// Forge's web trigger runtime only understands the WebTriggerResponse shape
+// for `type: dynamic` triggers, so we wrap all web-trigger handlers here.
+import type { WebTriggerResponse } from "@forge/api";
+
+function jsonResponse(body: unknown, statusCode = 200): WebTriggerResponse {
+  return {
+    statusCode,
+    headers: { "Content-Type": ["application/json"] },
+    body: JSON.stringify(body),
+  };
 }
 
-export async function handleConfirm(body: {
-  issueKey?: string;
-  taskId?: string;
-}): Promise<Record<string, unknown>> {
+export async function handleMcp(event: unknown): Promise<WebTriggerResponse> {
+  // Forge webtrigger v2 calls the handler with an event object:
+  //   { body: string, method: string, path: string, headers: Record<...>, ... }
+  // The JSON-RPC payload is the parsed `event.body` string.
+  const rawBody = (event as { body?: unknown })?.body;
+  let parsed: unknown;
+  try {
+    parsed = typeof rawBody === "string" ? JSON.parse(rawBody) : rawBody;
+  } catch {
+    parsed = null;
+  }
+  console.log("ATLAS MCP: method=tools/* parsed jsonrpc body keys:", parsed && typeof parsed === "object" ? Object.keys(parsed as object).join(",") : String(parsed));
+  const llm = getLLMConfig();
+  const out = await handleMcpRequest(parsed, llm);
+  return jsonResponse(out, 200);
+}
+
+export async function handleConfirm(event: unknown): Promise<WebTriggerResponse> {
+  // Forge webtrigger v2 event: { body: string, ... }
+  const raw = (event as { body?: unknown })?.body;
+  let parsed: Record<string, unknown> = {};
+  try { parsed = typeof raw === "string" ? JSON.parse(raw) : (raw as Record<string, unknown> ?? {}); } catch { /* empty */ }
+  const issueKey = parsed.issueKey as string | undefined;
+  const taskId = parsed.taskId as string | undefined;
   console.log(
-    `ATLAS CONFIRM: issue=${body.issueKey} task=${body.taskId ?? "n/a"} ts=${Date.now()}`,
+    `ATLAS CONFIRM: issue=${issueKey ?? "n/a"} task=${taskId ?? "n/a"} ts=${Date.now()}`,
   );
-  return { ok: true, issueKey: body.issueKey, taskId: body.taskId ?? null };
+  return jsonResponse({ ok: true, issueKey: issueKey ?? null, taskId: taskId ?? null });
 }
 
-export async function handleIssueUpdated(body: Record<string, unknown>): Promise<Record<string, unknown>> {
-  const issue = (body.issue ?? {}) as Record<string, unknown>;
+export async function handleIssueUpdated(event: unknown): Promise<WebTriggerResponse> {
+  // Forge webtrigger v2 event: { body: string, ... }
+  const raw = (event as { body?: unknown })?.body;
+  let parsed: Record<string, unknown> = {};
+  try { parsed = typeof raw === "string" ? JSON.parse(raw) : (raw as Record<string, unknown> ?? {}); } catch { /* empty */ }
+  const issue = (parsed.issue ?? {}) as Record<string, unknown>;
   const issueKey = String(issue.key ?? "unknown");
   console.log(
-    `ATLAS ISSUE-UPDATED: key=${issueKey} actor=${JSON.stringify(body.user ?? "n/a")}`,
+    `ATLAS ISSUE-UPDATED: key=${issueKey} actor=${JSON.stringify(parsed.user ?? "n/a")}`,
   );
-  return { ok: true, issueKey, status: "scheduled" };
+  return jsonResponse({ ok: true, issueKey, status: "scheduled" });
 }
 
-export async function health(): Promise<Record<string, unknown>> {
-  return { ok: true, app: "atlas-remote", ts: Date.now() };
+export async function health(): Promise<WebTriggerResponse> {
+  return jsonResponse({ ok: true, app: "atlas-remote", ts: Date.now() });
 }
