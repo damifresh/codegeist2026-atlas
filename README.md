@@ -203,3 +203,28 @@ See `docs/day1-progress-log.md` for the full log and the decision list.
 ## License
 
 Private. Submitted to Codegeist 2026.
+
+## Privacy
+
+This is a Forge app installed into **your own** Jira site. The only data
+it touches is the Jira data *you explicitly let it touch* (issue keys,
+comments, issue fields in projects where the installing org authorizes
+`jira:read` and `jira:write`). Specifically:
+
+- **No personal data collection.** The app does not log in, track, or
+  collect user profiles, email addresses, or telemetry.
+- **No external calls except the BYO-LLM endpoint** the operator configures
+  via `ATLAS_LLM_BASE_URL` / `ATLAS_LLM_API_KEY` / `ATLAS_LLM_MODEL`. That
+  endpoint receives *only* the prompt string and tool-call JSON for the
+  issue(s) the operator's own Jira session has permission to read. See the
+  app's `manifest.yml` for the exact scopes and egress allowlist.
+- **No third-party SDKs or analytics.** `@forge/api` is the only external
+  dependency beyond Node's standard library and the app's own source.
+- **Deletion:** there is no per-user stored data, so there is nothing to
+  delete. The app's only state is the Jira content it was asked to read or
+  write, which belongs to the installing org.
+- **Contact:** for any privacy or security concern, email
+  `damilola.emmanuel@gmail.com`.
+
+This is a hackathon entry (Codegeist 2026). It is not intended for
+production use at scale. Use at your own discretion, on a site you control.
