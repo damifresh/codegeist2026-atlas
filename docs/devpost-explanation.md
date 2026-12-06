@@ -168,8 +168,8 @@ all depend on the interface, not the implementation.
   Each is a `rovo:action` + an MCP tool. The test-plan skill consumes TWG.
 - **TwgGraph adapter**: EAP-free, Jira REST v3 based, with a clean
   interface for future EAP swap.
-- **MCP server**: JSON-RPC 2.0, protocol `2025-03-26`, 6 tools exposed
-  (3 skills + 3 vanilla Jira primitives for the host client).
+- **MCP server**: JSON-RPC 2.0, protocol `2025-03-26`, 9 tools exposed
+  (3 skills + 6 Jira/diagnostic primitives for the host client).
 - **Test suite**: 9 tests across 3 files, all mocked (no network, no
   Forge runtime, no LLM cost). Passing in < 300ms on a dev laptop.
 - **Forge integration**: Real `@forge/api` v8.5.1 surface throughout

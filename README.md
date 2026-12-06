@@ -7,13 +7,28 @@ gated on a human "Ship it" confirmation.
 
 ## What Atlas Does
 
-Three Jira-oriented skills, each a `rovo:action` and an MCP tool:
+Three Jira-oriented skills, each a `rovo:action` and an MCP tool, plus 5
+Jira-primitive and diagnostic MCP tools:
 
-| Skill | Read | Write | Gate |
+| Skill / Tool | Read | Write | Gate |
 |---|---|---|---|
 | `triage_issue` | issue, history, TWG | `jira.update_issue` (priority, labels) | **YES — human ship-it** |
 | `draft_code_review` | issue, code description | `jira.add_comment` (markdown) | NO (comment-only) |
 | `build_test_plan` | issue + TWG context (epic, links, components) | `jira.add_comment` (Given/When/Then) | NO (comment-only) |
+
+MCP tool surface (9 total, see `src/lib/mcp-server.ts`):
+
+| Tool | Purpose |
+|---|---|
+| `atlas.triage_issue` | Skill: read issue + blocked-by links → PROCEED/BLOCKED + priority |
+| `atlas.draft_code_review` | Skill: markdown code-review comment |
+| `atlas.build_test_plan` | Skill: Given/When/Then test-plan comment |
+| `atlas.jira_get_issue` | Read one issue snapshot (app token) |
+| `atlas.jira_list_projects` | List projects visible to the app (bootstrap aid) |
+| `atlas.jira_create_issue` | Create an issue in a project (bootstrap aid, gated) |
+| `atlas.jira_create_project` | Create a project (bootstrap aid, requires admin scope) |
+| `atlas.jira_add_comment` | Add a comment to an issue |
+| `atlas.llm_echo` | Diagnostic: round-trip a string through the BYO-LLM (Groq) |
 
 Every Jira write is gated at the agent boundary. If `shipItConfirmed` is
 `false` (the default for all external MCP calls), the write is refused
@@ -68,7 +83,7 @@ codegeist2026/
 │   └── lib/
 │       ├── agent-loop.ts         # kernel: BYO-LLM, tool loop, ship-it gate, AgentTrace
 │       ├── jira-access.ts        # real @forge/api v8.5.1: api.requestJira + asApp()
-│       ├── mcp-server.ts         # JSON-RPC 2.0: 6 tools (3 skills + 3 Jira primitives)
+│       ├── mcp-server.ts         # JSON-RPC 2.0: 9 tools (3 skills + 6 Jira/diagnostic)
 │       ├── types.ts              # shared types
 │       ├── schemas.ts            # JSON Schemas for each skill output
 │       └── skills/
@@ -175,7 +190,7 @@ still enforces the real package's type surface.
 | Jira access (real @forge/api v8.5.1) | ✅ |
 | 3 skills | ✅ |
 | TWG adapter (EAP-free) | ✅ |
-| MCP server (6 tools) | ✅ |
+| MCP server (9 tools) | ✅ |
 | Test suite (9 tests) | ✅ |
 | `tsc --noEmit` | ✅ 0 errors |
 | DevPost written explanation | ✅ drafted (human review before day 11) |
