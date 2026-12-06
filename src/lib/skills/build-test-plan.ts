@@ -68,8 +68,14 @@ export async function runTestPlanSkill(
         try {
           switch (tc.name) {
             case "jira.get_issue": {
-              const snap = await jira.getIssue(tc.args.issueKey as string);
-              // Append the TWG context block to the snapshot so the LLM sees it.
+              // Use the pre-fetched snapshot (from SkillParams.issue).
+              // Re-fetching asApp() inside a webtrigger sub-tool call is
+              // unreliable (context loss on second call). The canonical
+              // contract: trust the snapshot the skill caller pre-grounded.
+              const snap = (params.issue ?? {
+                key: tc.args.issueKey as string,
+                summary: "(pre-fetched snapshot)",
+              }) as Record<string, unknown>;
               const enriched = {
                 ...snap,
                 _twgContextBlock: twgContextBlock,

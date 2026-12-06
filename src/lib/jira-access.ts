@@ -36,16 +36,45 @@ function wrap<T>(fn: () => Promise<T>): Promise<T> {
 
 function toSnapshot(r: Json): JiraIssueSnapshot {
   const f = (r.fields ?? {}) as Json;
+  // Jira stores description as an ADF (Atlassian Document Format) object,
+  // e.g. { type: "doc", version: 1, content: [...] }. String(adf) would
+  // produce "[object Object]" — so we hand-roll a flat text extraction
+  // that walks the ADF tree and concatenates paragraph text, keeping
+  // block boundaries as newlines.
+  const rawDesc = f.description;
+  const description = rawDesc == null ? undefined : adfToText(rawDesc);
   return {
     key: String(r.key ?? ""),
     summary: String(f.summary ?? ""),
-    description: f.description != null ? String(f.description) : undefined,
+    description,
     status: f.status != null ? String((f.status as Json).name ?? f.status) : undefined,
     priority:
       f.priority != null ? String((f.priority as Json).name ?? f.priority) : undefined,
     labels: Array.isArray(f.labels) ? (f.labels as string[]) : undefined,
     assignee: f.assignee != null ? String((f.assignee as Json).name ?? "") : undefined,
   };
+}
+
+/** Flattens an ADF value into plain text. Preserves block-level break hints. */
+function adfToText(v: unknown): string {
+  if (v == null) return "";
+  if (typeof v === "string") return v;
+  if (typeof v !== "object") return String(v);
+  const out: string[] = [];
+  const BLOCKS = new Set([
+    "paragraph", "heading", "listItem", "codeBlock",
+    "tableRow", "blockquote", "hr", "decorativeFragment",
+  ]);
+  const walk = (node: Json): void => {
+    if (node == null || typeof node !== "object") return;
+    if (typeof node.text === "string") { out.push(node.text); return; }
+    if (Array.isArray(node.content)) {
+      for (const c of (node.content as Json[])) walk(c as Json);
+      if (BLOCKS.has(String(node.type ?? ""))) out.push("\n");
+    }
+  };
+  walk(v as Json);
+  return out.join("").trim();
 }
 
 export type JiraAccess = {
@@ -68,7 +97,14 @@ export function createJiraAccess(): JiraAccess {
     getIssue: (issueKey) =>
       wrap<JiraIssueSnapshot>(async () => {
         // Jira REST v3: GET /rest/api/3/issue/<KEY>?fields=summary,description,...
-        const sr = (await api.requestJira(
+        //
+        // Use asApp() (not requestJira) because the MCP webtrigger
+        // is public — visitors on the webtrigger URL carry no user context,
+        // so requestJira falls back to the app token. The app token holds
+        // project-level grants (including on projects where the *user*
+        // is not admin), which is what lets the demo issue reads work
+        // without user auth.
+        const sr = (await api.asApp().requestJira(
           route`/rest/api/3/issue/${issueKey}?fields=summary,description,status,priority,labels,assignee`,
           { method: "GET" },
         )) as Response;
@@ -91,12 +127,31 @@ export function createJiraAccess(): JiraAccess {
       }),
     addComment: (issueKey, body) =>
       wrap<unknown>(async () => {
-        const sr = (await api.requestJira(
+        // Use asApp() for the same reason as getIssue (webtrigger has no
+        // user context). In-panel calls (via panel.ts / demo-setup.ts)
+        // still prefer requestJira — only the MCP path goes through
+        // createJiraAccess(), so asApp() is safe here.
+        //
+        // CRITICAL: this Jira instance requires the comment body in
+        // Atlassian Document Format (ADF). A plain `{"body": "text"}`
+        // returns 400 "Comment body is not valid!". Wrap plain text
+        // in a single-paragraph ADF doc — that shape is accepted.
+        const adfBody = {
+          type: "doc",
+          version: 1,
+          content: [
+            {
+              type: "paragraph",
+              content: [{ type: "text", text: body }],
+            },
+          ],
+        };
+        const sr = (await api.asApp().requestJira(
           route`/rest/api/3/issue/${issueKey}/comment`,
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ body }),
+            body: JSON.stringify({ body: adfBody }),
           },
         )) as Response;
         if (!sr.ok) throw new Error(`POST failed: ${sr.status}`);

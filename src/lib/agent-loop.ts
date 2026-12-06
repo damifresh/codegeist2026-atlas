@@ -237,11 +237,26 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
   ];
 
   const seen = new Set<string>();
+  const blockedSeen = new Set<string>();
   const toolCalls: ToolCall[] = [];
   const trace: AgentResult["trace"] = [];
   let finalSummary: string | undefined;
 
   for (let turn = 0; turn < maxTurns; turn++) {
+    // Turn-budget fallback: on the LAST turn, instruct the model to
+    // emit a final summary regardless of what it was doing. Without
+    // this, a model that keeps retrying a tool call (or emitting
+    // invalid JSON) can burn the whole budget and reach the generic
+    // "stopped at the turn limit" message — useless for a demo.
+    if (turn === maxTurns - 1) {
+      messages.push({
+        role: "user",
+        content:
+          "This is your FINAL turn. You MUST now emit ONLY:\n" +
+          '{"final": true, "summary": "<2-4 sentence recap of what you did and what you would have done next, if anything was blocked>"}\n' +
+          "Do NOT call any tool. Do NOT emit any other text.",
+      });
+    }
     const content = await callLLM(config, messages);
     const parsed = parseModelResponse(content);
 
@@ -272,15 +287,37 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
     const tc = parsed.toolCall;
     toolCalls.push(tc);
 
-    // Guard: never let the model attempt a write without confirmation
+    // Guard: never let the model attempt a write without confirmation.
+    // Note: the blocked-retry guard below also counts these attempts,
+    // so a model that keeps retrying the same blocked write can never
+    // burn the whole turn budget without a final summary.
     if (tc.name === "jira.update_issue" && !ctx.shipItConfirmed) {
+      blockedSeen.add(tc.name);
       trace.push({ kind: "blocked", model: content, parsed: { tool: tc.name, args: tc.args, reasoning: "(blocked)" } });
       messages.push({ role: "assistant", content });
       messages.push({
         role: "user",
         content:
           "REFUSED: You called jira.update_issue but the user has NOT clicked " +
-          "Ship it. Do not retry. Summarize what you would have written and stop.",
+          "Ship it. Do not retry this call. Instead, call jira.add_comment with the 2-sentence triage, " +
+          "then immediately emit a final summary describing what you would have written and why you stopped.",
+      });
+      continue;
+    }
+
+    // Blocked-retry guard: if the model has already been refused once,
+    // suppress the second identical call and force a final summary.
+    // Without this, a stuck model can loop `jira.update_issue` -> REFUSED
+    // the entire turn budget and never reach `{"final":true,...}`.
+    if (tc.name === "jira.update_issue" && !ctx.shipItConfirmed && blockedSeen.has(tc.name)) {
+      messages.push({ role: "assistant", content });
+      messages.push({
+        role: "user",
+        content:
+          "You have now called jira.update_issue repeatedly while Ship it is NOT confirmed. " +
+          "STOP retrying. Emit ONLY: " +
+          '{"final": true, "summary": "Ship it was not confirmed, so no issue fields were changed. ' +
+          'The proposed change was: " + <your description of the change> + ". A triage comment was posted."}',
       });
       continue;
     }

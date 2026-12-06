@@ -59,10 +59,21 @@ export function buildMcpTools(llm: AgentConfig["llm"]): McpToolSpec[] {
         required: ["issueKey"],
       },
       async run(args) {
+        // Fetch the snapshot up front (through the asApp()-backed
+        // jira.getIssue) so the LLM's first prompt is grounded in real
+        // issue data, not the "(no issue snapshot provided)" placeholder.
+        const issueKey = args.issueKey as string;
+        let snapshot;
+        try { snapshot = await jira.getIssue(issueKey); }
+        catch (e) {
+          const msg = e instanceof Error ? e.message : String(e);
+          return { content: [{ type: "text", text: `error: could not fetch issue snapshot: ${msg}` }] };
+        }
         const r = await runTriageSkill(
           {
-            issueKey: args.issueKey as string,
+            issueKey,
             shipItConfirmed: Boolean(args.shipItConfirmed),
+            issue: snapshot,
           },
           llm,
         );
@@ -86,8 +97,15 @@ export function buildMcpTools(llm: AgentConfig["llm"]): McpToolSpec[] {
         required: ["issueKey"],
       },
       async run(args) {
+        const issueKey = args.issueKey as string;
+        let snapshot;
+        try { snapshot = await jira.getIssue(issueKey); }
+        catch (e) {
+          const msg = e instanceof Error ? e.message : String(e);
+          return { content: [{ type: "text", text: `error: could not fetch issue snapshot: ${msg}` }] };
+        }
         const r = await runCodeReviewSkill(
-          { issueKey: args.issueKey as string, shipItConfirmed: false },
+          { issueKey, shipItConfirmed: false, issue: snapshot },
           llm,
         );
         return {
@@ -111,8 +129,15 @@ export function buildMcpTools(llm: AgentConfig["llm"]): McpToolSpec[] {
         required: ["issueKey"],
       },
       async run(args) {
+        const issueKey = args.issueKey as string;
+        let snapshot;
+        try { snapshot = await jira.getIssue(issueKey); }
+        catch (e) {
+          const msg = e instanceof Error ? e.message : String(e);
+          return { content: [{ type: "text", text: `error: could not fetch issue snapshot: ${msg}` }] };
+        }
         const r = await runTestPlanSkill(
-          { issueKey: args.issueKey as string, shipItConfirmed: false },
+          { issueKey, shipItConfirmed: false, issue: snapshot },
           llm,
         );
         return {

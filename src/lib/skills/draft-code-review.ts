@@ -32,10 +32,7 @@ export async function runCodeReviewSkill(
       try {
         switch (tc.name) {
           case "jira.get_issue":
-            return {
-              ok: true,
-              data: await jira.getIssue(tc.args.issueKey as string),
-            };
+            return { ok: true, data: (params.issue ?? { key: tc.args.issueKey, summary: "(pre-fetched snapshot)" }) };
           case "jira.add_comment":
             return {
               ok: true,

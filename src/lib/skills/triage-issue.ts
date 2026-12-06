@@ -28,10 +28,12 @@ export async function runTriageSkill(
       try {
         switch (tc.name) {
           case "jira.get_issue":
-            return {
-              ok: true,
-              data: await jira.getIssue(tc.args.issueKey as string),
-            };
+            // Use the pre-fetched snapshot (from SkillParams.issue) that
+            // was injected at the top of the skill. Re-fetching via
+            // asApp() inside a webtrigger is unreliable (context loss on
+            // second call), so the canonical contract is: trust the
+            // snapshot the skill caller pre-grounded.
+            return { ok: true, data: (params.issue ?? { key: tc.args.issueKey, summary: "(see pre-fetched snapshot)" }) };
           case "jira.update_issue":
             return {
               ok: true,

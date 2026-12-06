@@ -55,8 +55,14 @@ CONFIRM=https://a392ebb2-572f-4a47-a7d6-05d5c2b52aab.webtrigger.atlassian.app/pu
 
 ## Assets to capture
 
-Maps to script: [`refresh-broll.sh`](./refresh-broll.sh).
-Each asset overwrites its matching file in `docs/broll/`.
+After bootstrap, the script writes four files whose numbers match their capture order:
+
+| Capture order       | Tool / endpoint                 | Output file                  |
+|---------------------|---------------------------------|------------------------------|
+| 01 — tools/list     | MCP `tools/list`                 | `01-tools-list.json`         |
+| 02 — triage blocked | MCP `atlas.triage_issue`         | `02-triage-blocked.json`     |
+| 03 — ship-it confirm| confirm webtrigger POST          | `03-ship-it-confirm.json`    |
+| 04 — build test plan| MCP `atlas.build_test_plan`      | `04-build-test-plan.json`    |
 
 ### Asset 01 — `01-tools-list.json`
 

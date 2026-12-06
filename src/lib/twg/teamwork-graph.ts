@@ -104,7 +104,11 @@ export function createJiraTwgAdapter(): TwgAdapter {
   return {
     async getContext(issueKey: string): Promise<TwgContext> {
       // 1. Fetch the issue (all relevant fields).
-      const sr = (await api.requestJira(
+      // Uses asApp() for the same reason as jira-access.getIssue:
+      // the webtrigger has no user context, so requestJira falls back
+      // to the app token. asApp() is the explicit app-token call and
+      // reliably reads issue fields for the app's project grants.
+      const sr = (await api.asApp().requestJira(
         route`/rest/api/3/issue/${issueKey}?fields=summary,description,status,priority,labels,components,issuelinks,project,fixVersions,parent,subtasks,customfield_10014`,
         { method: "GET" },
       )) as Response;
