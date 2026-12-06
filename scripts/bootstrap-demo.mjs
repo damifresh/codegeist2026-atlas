@@ -16,18 +16,48 @@
  * Idempotent — safe to re-run.
  */
 
-const BASE = "https://one-atlas-cdgn.atlassian.net";
-const TOKEN = process.env.JIRA_BEARER_TOKEN;
+// bootstrap-demo.mjs
+//
+// One-time terminal bootstrap: creates the ATLS project + 3 demo issues
+// directly via Jira REST API, bypassing the Forge app-token scope limit.
+//
+// Usage (pick ONE):
+//   JIRA_BEARER_TOKEN=<atlassian-api-token> node scripts/bootstrap-demo.mjs
+//   JIRA_COOKIE="JSESSIONID=..; atlassian-..=..; " node scripts/bootstrap-demo.mjs
+//
+// A Jira API token:  https://id.atlassian.com/manage-profile/security/api-tokens
+// A cookie header:   Jira → F12 → Network → any request → Request Headers →
+//                    copy the entire `cookie:` value. Auto-detected: if
+// JIRA_COOKIE is set we send it as `Cookie:`, else JIRA_BEARER_TOKEN as
+// `Authorization: Bearer`.
+//
+// Idempotent — safe to re-run.
+//
+// On success prints a JSON evidence block to stdout (last line) so a parent
+// script can feed keys into refresh-broll.sh:
+//   { "projectKey","epicKey","apiKey","bugKey","linkApplied","authMode" }
 
-if (!TOKEN) {
-  console.error("Usage: JIRA_BEARER_TOKEN=<token> node scripts/bootstrap-demo.mjs");
-  process.exit(1);
+const BASE = "https://one-atlas-cdgn.atlassian.net";
+const BEARER = process.env.JIRA_BEARER_TOKEN;
+const COOKIE = process.env.JIRA_COOKIE;
+
+let AUTH_MODE = null;
+const H = { "Content-Type": "application/json" };
+if (BEARER) {
+  AUTH_MODE = "bearer";
+  H["Authorization"] = `Bearer ${BEARER}`;
+} else if (COOKIE) {
+  AUTH_MODE = "cookie";
+  H["Cookie"] = COOKIE;
 }
 
-const H = {
-  "Content-Type": "application/json",
-  "Authorization": `Bearer ${TOKEN}`,
-};
+if (!AUTH_MODE) {
+  console.error(
+    "Usage: JIRA_BEARER_TOKEN=<token> node scripts/bootstrap-demo.mjs\n" +
+      "   or: JIRA_COOKIE=\"<cookie header value>\" node scripts/bootstrap-demo.mjs"
+  );
+  process.exit(1);
+}
 
 async function jira(method, path, body) {
   const url = `${BASE}${path}`;
@@ -161,6 +191,7 @@ async function main() {
 
   // 6. Link bug → blocked by → api
   step("Linking bug to API ticket (is blocked by)…");
+  let linkApplied = false;
   try {
     const bugFetch = await jira("GET", `/rest/api/3/issue/${bugKey}?fields=id`);
     const apiFetch = await jira("GET", `/rest/api/3/issue/${apiKey}?fields=id`);
@@ -177,8 +208,12 @@ async function main() {
         inwardIssueId: inwardId,
         outwardIssueId: outwardId,
       });
-      if (link.ok) step(`Linked: ${bugKey} → ${apiKey} (is blocked by)`);
-      else step(`Link failed: ${link.status}`);
+      if (link.ok) {
+        linkApplied = true;
+        step(`Linked: ${bugKey} → ${apiKey} (is blocked by)`);
+      } else {
+        step(`Link failed: ${link.status}`);
+      }
     } else {
       step("Link skipped (could not resolve link type or issue IDs)");
     }
@@ -191,7 +226,20 @@ async function main() {
   console.log(`   Epic:     ${epicKey}`);
   console.log(`   API:      ${apiKey}`);
   console.log(`   Bug:      ${bugKey}`);
+  console.log(`   Link:     ${linkApplied ? "applied" : "NOT applied"}`);
   console.log(`\n   Open https://one-atlas-cdgn.atlassian.net/browse/ATLS in Jira to verify.`);
+
+  // Machine-readable evidence block (last stdout line) for refresh-broll.sh
+  console.log(
+    JSON.stringify({
+      projectKey: "ATLS",
+      epicKey,
+      apiKey,
+      bugKey,
+      linkApplied,
+      authMode: AUTH_MODE,
+    })
+  );
 }
 
 main().catch((e) => {
