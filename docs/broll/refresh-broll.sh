@@ -2,18 +2,18 @@
 #
 # refresh-broll.sh — re-capture Atlas MCP B-roll assets against the live
 # webtrigger endpoints. Called by the main session AFTER
-# scripts/bootstrap-demo.mjs has created project ATLS + epic + API ticket +
+# scripts/bootstrap-demo.mjs has created project TD (Tally Dev) + epic + API ticket +
 # Bug ticket (linked with "is blocked by").
 #
 # Usage:
 #   bash docs/broll/refresh-broll.sh <epicKey> <apiKey> <bugKey>
-#   e.g.  bash docs/broll/refresh-broll.sh ATLS-1 ATLS-2 ATLS-3
+#   e.g.  bash docs/broll/refresh-broll.sh TD-2 TD-3 TD-4
 #
 # The exact keys depend on the project issue counter — do not hardcode.
 # Discover them from the bootstrap output or from the Jira project view.
 #
 # Environment overrides (optional, only for key discovery helpers):
-#   ATLS_EPIC_KEY, ATLS_API_KEY, ATLS_BUG_KEY
+#   DEMO_EPIC_KEY, DEMO_API_KEY, DEMO_BUG_KEY
 #
 set -u
 
@@ -26,23 +26,23 @@ MCP_URL="https://a392ebb2-572f-4a47-a7d6-05d5c2b52aab.webtrigger.atlassian.app/p
 CONFIRM_URL="https://a392ebb2-572f-4a47-a7d6-05d5c2b52aab.webtrigger.atlassian.app/public/x0raBsHdei3e7EfQ8z0AgaYln5o"
 
 # --- Argument handling --------------------------------------------------------
-EPIC_KEY="${1:-${ATLS_EPIC_KEY:-}}"
-API_KEY="${2:-${ATLS_API_KEY:-}}"
-BUG_KEY="${3:-${ATLS_BUG_KEY:-}}"
+EPIC_KEY="${1:-${DEMO_EPIC_KEY:-}}"
+API_KEY="${2:-${DEMO_API_KEY:-}}"
+BUG_KEY="${3:-${DEMO_BUG_KEY:-}}"
 
 if [ -z "$EPIC_KEY" ] || [ -z "$API_KEY" ] || [ -z "$BUG_KEY" ]; then
   cat >&2 <<EOF
 Usage: $(basename "$0") <epicKey> <apiKey> <bugKey>
 
-  e.g.: $(basename "$0") ATLS-1 ATLS-2 ATLS-3
+  e.g.: $(basename "$0") TD-2 TD-3 TD-4
 
 Discover the exact keys from the output of:
   node scripts/bootstrap-demo.mjs
 (lines "Epic: <KEY>", "API: <KEY>", "Bug: <KEY>")
 
-Or read them off:  https://one-atlas-cdgn.atlassian.net/projects/ATLS
+Or read them off:  https://one-atlas-cdgn.atlassian.net/projects/TD
 
-Keys may also be supplied via env vars ATLS_EPIC_KEY / ATLS_API_KEY / ATLS_BUG_KEY.
+Keys may also be supplied via env vars DEMO_EPIC_KEY / DEMO_API_KEY / DEMO_BUG_KEY.
 In most sites the counter is 1-indexed and
 the bootstrap creates epic first, then API, then bug — but do not assume
 without checking.

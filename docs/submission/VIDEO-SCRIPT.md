@@ -8,7 +8,7 @@
 ## Pre-flight (must be true before hitting Record)
 
 - [ ] `forge tunnel` is running (app v3.8.0 hot-reloaded, deployed) — confirm in terminal
-- [ ] Browser tab A: Jira board for **ATLS** at `https://one-atlas-cdgn.atlassian.net` — board shows Epic, API Standard ticket, Bug (created by `scripts/bootstrap-demo.mjs`)
+- [ ] Browser tab A: Jira board for **TD** at `https://one-atlas-cdgn.atlassian.net` — board shows Epic, API Standard ticket, Bug (created by `scripts/bootstrap-demo.mjs`)
 - [ ] Browser tab B: the **Bug** ticket (the one with the red "is blocked by" link to the API ticket) — Atlas panel visible on the right, gate reads `🔒 Ship-it gate: BLOCKED`
 - [ ] Terminal tab: repo root, `JIRA_BEARER_TOKEN` exported (only needed if re-running bootstrap)
 - [ ] Optional tab C: `curl -s -X POST <MCP_URL> -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'` ready — shows the 9 `atlas.*` tools
@@ -33,7 +33,7 @@ If a segment runs over budget, **cut the next segment, never extend this one.** 
 
 ## Segment 2 — The problem — [0:15 → 0:45]  (~70 words)
 
-**On screen:** Jira site, switch to the ATLS board (Tab A). Pan across: Epic → API Standard ticket → Bug with the blocked-by link. No agent UI yet.
+**On screen:** Jira site, switch to the TD board (Tab A). Pan across: Epic → API Standard ticket → Bug with the blocked-by link. No agent UI yet.
 
 **Voiceover:**
 > "Here's the project Atlas triages: one Epic, one API ticket, and this Bug — a Safari 15 login crash — which is blocked by that API ticket. Agents are getting into Jira, but they have two failure modes: they write things a team never approved, and they run on a locked-in LLM the org can't swap. Atlas fixes both: a hard gate on every write, and your own model, your own budget."
@@ -87,17 +87,17 @@ If a segment runs over budget, **cut the next segment, never extend this one.** 
 ```
 $ JIRA_BEARER_TOKEN=*** node scripts/bootstrap-demo.mjs
 ℹ Bootstrap starting…
-ℹ Created project ATLS (id=…)
+ℹ Created project TD (id=…)
 ℹ Component "Frontend" … "API" … "Testing"
-ℹ Created epic: ATLS-…
-ℹ Created ticket: ATLS-… (API)
-ℹ Created ticket: ATLS-… (Bug)
-ℹ Linked: ATLS-… → ATLS-… (is blocked by)
+ℹ Created epic: TD-…
+ℹ Created ticket: TD-… (API)
+ℹ Created ticket: TD-… (Bug)
+ℹ Linked: TD-… → TD-… (is blocked by)
 ✓ Demo data ready
 ```
 
 **Voiceover:**
-> "No manual setup for judges or teammates. One script hits `Jira`'s REST API: it creates the `ATLS` project, three components, the Epic, the API ticket, the Bug, and the `is-blocked-by` link that makes the triage interesting. Re-runnable, idempotent, ten seconds. The same thing the `Set-up demo data` button does in the panel — one path from code or UI."
+> "No manual setup for judges or teammates. One script hits `Jira`'s REST API: it creates the `TD` (Tally Dev) project, three components, the Epic, the API ticket, the Bug, and the `is-blocked-by` link that makes the triage interesting. Re-runnable, idempotent, ten seconds. The same thing the `Set-up demo data` button does in the panel — one path from code or UI."
 
 **Cuts:** single terminal shot, scroll at normal speed, stop on the "Demo data ready" line.
 

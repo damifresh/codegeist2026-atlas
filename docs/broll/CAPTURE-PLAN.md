@@ -1,7 +1,7 @@
 # B-Roll Capture Plan — Codegeist 2026 (Atlas)
 
 Runbook for the main session. Execute the moment `scripts/bootstrap-demo.mjs`
-has produced project ATLS + Epic + Standard API ticket + Bug ticket (with an
+has produced project TD + Epic + Standard API ticket + Bug ticket (with an
 `is blocked by` link Bug → API).
 
 **All captures are read-only / comment-only MCP calls. No Jira writes occur.**
@@ -23,25 +23,25 @@ No Bearer token required (public webtriggers, unauthenticated).
 ## Step 0 — Discover the 3 issue keys
 
 The exact numeric keys depend on the project issue counter; **do not assume**
-they are `ATLS-1/2/3`. Two ways to discover them:
+they are `TD-2/2/3`. Two ways to discover them:
 
 **Option A (preferred):** read the bootstrap output lines
 `Epic: <KEY>  API: <KEY>  Bug: <KEY>` printed by `bootstrap-demo.mjs`.
 
 **Option B:** discovery via the MCP endpoint itself is **not** possible with
 the app token (no JQL/search tool is exposed). Manually open
-`https://one-atlas-cdgn.atlassian.net/projects/ATLS` and read the keys:
+`https://one-atlas-cdgn.atlassian.net/projects/TD` and read the keys:
 
-- **Epic** — summary `ATLS epic: Implement Customer Portal CSV export`
+- **Epic** — summary `TD epic: Implement Customer Portal CSV export`
 - **API** — summary `Add CSV export API endpoint (/api/export.csv)`
 - **Bug** — summary `Fix login page crash on Safari 15 (CVE-2026-1234)`
 
 Export them once discovered (used by the refresh script):
 
 ```bash
-export ATLS_EPIC_KEY="<epic key>"   # e.g. ATLS-1
-export ATLS_API_KEY="<api key>"     # e.g. ATLS-2
-export ATLS_BUG_KEY="<bug key>"     # e.g. ATLS-3
+export DEMO_EPIC_KEY="<epic key>"   # e.g. TD-2
+export DEMO_API_KEY="<api key>"     # e.g. TD-3
+export DEMO_BUG_KEY="<bug key>"     # e.g. TD-4
 ```
 
 Set placeholder variables used in the commands below:
@@ -119,7 +119,7 @@ curl -s -X POST "$MCP" \
     "method":"tools/call",
     "params":{
       "name":"atlas.triage_issue",
-      "arguments":{"issueKey":"'"$ATLS_API_KEY"'"}
+      "arguments":{"issueKey":"'"$DEMO_API_KEY"'"}
     }
   }' \
   -o docs/broll/02-triage-blocked.json
@@ -172,7 +172,7 @@ webtrigger**, not a JSON-RPC MCP call. Handler is
 curl -s -X POST "$CONFIRM" \
   -H 'Content-Type: application/json' \
   -d '{
-    "issueKey":"'"$ATLS_API_KEY"'",
+    "issueKey":"'"$DEMO_API_KEY"'",
     "taskId":"demo-broll-task-001"
   }' \
   -o docs/broll/03-ship-it-confirm.json
@@ -204,7 +204,7 @@ curl -s -X POST "$MCP" \
     "method":"tools/call",
     "params":{
       "name":"atlas.build_test_plan",
-      "arguments":{"issueKey":"'"$ATLS_API_KEY"'"}
+      "arguments":{"issueKey":"'"$DEMO_API_KEY"'"}
     }
   }' \
   -o docs/broll/04-build-test-plan.json
@@ -256,7 +256,7 @@ MCP endpoint (this is the real check the runbook needs, since the bootstrap
 script's REST writes happen in the user's browser session, not via MCP):
 
 ```bash
-for K in "$ATLS_EPIC_KEY" "$ATLS_API_KEY" "$ATLS_BUG_KEY"; do
+for K in "$DEMO_EPIC_KEY" "$DEMO_API_KEY" "$DEMO_BUG_KEY"; do
   BODY=$(curl -s -X POST "$MCP" -H 'Content-Type: application/json' \
     -d "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"tools/call\",\"params\":{\"name\":\"atlas.jira_get_issue\",\"arguments\":{\"issueKey\":\"$K\"}}}")
   if echo "$BODY" | grep -qE '"key"\s*:\s*"'"$K"'"'; then
@@ -279,7 +279,7 @@ From the repo root (`/Users/apple/Desktop/forge 4/workspace/codegeist2026`):
 
 ```bash
 # supply keys discovered in Step 0
-bash docs/broll/refresh-broll.sh "$ATLS_EPIC_KEY" "$ATLS_API_KEY" "$ATLS_BUG_KEY"
+bash docs/broll/refresh-broll.sh "$DEMO_EPIC_KEY" "$DEMO_API_KEY" "$DEMO_BUG_KEY"
 ```
 
 The script re-captures all four assets in sequence, prints an OK/FAIL table,

@@ -14,10 +14,10 @@ Two hard milestones. Deadlines are PST. The video must be public **before** the 
 |---|---|---|
 | A1.1 | agent | `forge deploy --non-interaction development` (fresh deploy of v3.8.0 — no code changes, just make sure the tunnel target is current). |
 | A1.2 | agent | `forge tunnel` in the background. Wait for "tunnel connected" and a green `GET /health` 200 from the `health-endpoint` webtrigger. |
-| A1.3 | agent | Verify demo data exists on `one-atlas-cdgn.atlassian.net`: ATLS project, Epic, API Standard ticket, Bug, `is blocked by` link. If anything is missing: `JIRA_BEARER_TOKEN=*** node scripts/bootstrap-demo.mjs` (idempotent). If the token has expired, the human generates a fresh one at `id.atlassian.com/manage-profile/security/api-tokens` and pastes it to the agent. |
+| A1.3 | agent | Verify demo data exists on `one-atlas-cdgn.atlassian.net`: TD (Tally Dev) project, Epic, API Standard ticket, Bug, `is blocked by` link. If anything is missing: `JIRA_BEARER_TOKEN=*** node scripts/bootstrap-demo.mjs` (idempotent). If the token has expired, the human generates a fresh one at `id.atlassian.com/manage-profile/security/api-tokens` and pastes it to the agent. |
 | A1.4 | agent | Warm the panel: open the Bug ticket, confirm the Atlas panel loads (resolver + MCP URL resolve), run **Triage** once in BLOCKED state (confirm the `❌` refused-write summary renders), unlock the gate, run **Triage** again (confirm `✅` + priority chip change in the issue view). **This is the exact sequence the video will record — do it once to kill any cold-start surprises.** |
 | A1.5 | agent | Record the 3 "pre-take" clips the script wants pre-rendered: (1) `tools/list` curl output (or screen-capture ready), (2) `npx tsc --noEmit` → 0 errors, (3) `npx vitest run` → 9/9 < 300 ms. |
-| A1.6 | agent | Silence everything: Focus on the human's machine, notifications off on the recording screen, browser tabs trimmed to only: Tab A (ATLS board), Tab B (Bug ticket with panel), Terminal (repo root). |
+| A1.6 | agent | Silence everything: Focus on the human's machine, notifications off on the recording screen, browser tabs trimmed to only: Tab A (TD board), Tab B (Bug ticket with panel), Terminal (repo root). |
 | A1.7 | agent | Send the human the final packet: this runbook §A2, `VIDEO-SCRIPT.md`, the two tab URLs, and the MCP curl one-liner. |
 
 ### A2. Day D (Dec 15, morning) — human records (≈1 h)

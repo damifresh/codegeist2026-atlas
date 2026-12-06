@@ -194,8 +194,9 @@ const App: React.FC = () => {
   );
 
   // -------------------------------------------------------------------------
-  // runSetup — creates the demo ATLS project + 3 issues via user token
-  // -------------------------------------------------------------------------
+  // runSetup — ensures the 3 demo issues exist under the existing TD (Tally Dev)
+// project. The project must already exist (project-create is out of scope for
+// the app token + user account); this button only creates issues + the blocked-by link.
   const runSetup = useCallback(async () => {
     if (state.setupRunning) return;
     setState((s: PanelState) => ({ ...s, setupRunning: true, setupResult: null, error: null }));
@@ -204,175 +205,196 @@ const App: React.FC = () => {
     const step = (msg: string) => { log.push(msg); console.log(msg); };
 
     try {
-      const PROJECT_KEY = "ATLS";
+      const PROJECT_KEY = "TD";
 
-      // 1. Check if project exists
-      let projectId: number;
-      let projectKey: string = PROJECT_KEY;
-
-      try {
-        const projResp = await requestJira(`/rest/api/3/project/${PROJECT_KEY}`);
-        if (projResp.ok) {
-          const projJson = (await projResp.json()) as Record<string, unknown>;
-          projectId = projJson.id as number;
-          step(`Project ${PROJECT_KEY} already exists (id=${projectId})`);
-        } else {
-          throw new Error("404");
-        }
-      } catch {
-        // 2. Create project
-        step(`Creating project ${PROJECT_KEY}…`);
-        const createResp = await requestJira("/rest/api/3/project", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            projectKey: PROJECT_KEY,
-            projectName: "Atlas Demo",
-            projectTypeKey: "software",
-            isPrivate: false,
-          }),
-        });
-        if (!createResp.ok) {
-          const body = await createResp.text().catch(() => "");
-          throw new Error(`Project creation failed (${createResp.status}): ${body.slice(0, 200)}`);
-        }
-        const createdJson = (await createResp.json()) as Record<string, unknown>;
-        projectId = createdJson.projectId as number;
-        step(`Created project ${PROJECT_KEY} (id=${projectId})`);
+      // 1. Project must already exist — no project-create (out of scope)
+      const projResp = await requestJira(`/rest/api/3/project/${PROJECT_KEY}`);
+      if (!projResp.ok) {
+        throw new Error(
+          `Project ${PROJECT_KEY} not found. It must exist before running Setup. ` +
+          `On this site, demo data lives in ${PROJECT_KEY} (Tally Dev)`
+        );
       }
+      const projJson = (await projResp.json()) as Record<string, unknown>;
+      const projectId = projJson.id as number;
+      step(`Project ${PROJECT_KEY} (Tally Dev) exists (id=${projectId})`);
 
-      // 3. Create issues
-      const EPIC_NAME = "Implement Customer Portal CSV export";
+      // 2. Discover issue-type ids for this project (Epic / Story / Bug)
+      const EPIC_TYPE_ID = 10000;   // Epic in TD
+      const STORY_TYPE_ID = 10022;  // Story in TD
+      const BUG_TYPE_ID = 10005;    // Bug in TD
 
-      // Epic
+      // 3. Find or create Epic
       let epicKey: string;
-      const epicSearchResp = await requestJira(
-        `/rest/api/3/search?jql=${encodeURIComponent(`summary ~ "ATLS epic" AND project = ${PROJECT_KEY}`)}&fields=key&maxResults=1`
+      const epicResp = await requestJira(
+        `/rest/api/3/search?jql=${encodeURIComponent(`project = ${PROJECT_KEY} AND issuetype = Epic AND summary ~ "TD epic"`)}`,
+        { headers: { Accept: "application/json" } }
       );
-      const epicSearchJson = (await epicSearchResp.json().catch(() => ({}))) as Record<string, unknown>;
-      const epicIssues = (epicSearchJson.issues as Array<Record<string, unknown>> | undefined) ?? [];
-      if (epicIssues.length > 0) {
-        epicKey = String(epicIssues[0].key ?? "");
+      let epicFound: string | null = null;
+      if (epicResp.ok) {
+        const ej = (await epicResp.json().catch(() => ({}))) as Record<string, unknown>;
+        const issues = (ej.issues as Array<Record<string, unknown>> | undefined) ?? [];
+        if (issues.length > 0) epicFound = String(issues[0].key ?? "");
+      }
+      if (epicFound) {
+        epicKey = epicFound;
         step(`Epic exists: ${epicKey}`);
       } else {
-        const epicResp = await requestJira("/rest/api/3/issue", {
+        const r = await requestJira("/rest/api/3/issue", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            project: { key: PROJECT_KEY },
-            issuetype: { name: "Epic" },
-            summary: `ATLS epic: ${EPIC_NAME}`,
-            description: "Demo epic for Atlas Codegeist 2026.",
-            labels: ["atlas-demo", "epic"],
-          }),
+            fields: {
+              project: { id: projectId },
+              issuetype: { id: EPIC_TYPE_ID },
+              summary: "TD epic: Ship Tally Portal CSV Export",
+              description: {
+                type: "doc", version: 1,
+                content: [{ type: "paragraph", content: [{ type: "text", text: "Epic — Codegeist 2026 Atlas Forge demo." }] }]
+              },
+              customfield_10011: "Ship Tally Portal CSV Export"
+            }
+          })
         });
-        if (!epicResp.ok) {
-          const body = await epicResp.text().catch(() => "");
-          throw new Error(`Epic creation failed (${epicResp.status}): ${body.slice(0, 200)}`);
+        if (!r.ok) {
+          const body = await r.text().catch(() => "");
+          throw new Error(`Epic creation failed (${r.status}): ${body.slice(0, 200)}`);
         }
-        const epicJson = (await epicResp.json()) as Record<string, unknown>;
-        epicKey = String(epicJson.key ?? "");
+        epicKey = String((await r.json()).key ?? "");
         step(`Created epic: ${epicKey}`);
       }
 
-      // API ticket
-      const apiResp = await requestJira("/rest/api/3/issue", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          project: { key: PROJECT_KEY },
-          issuetype: { name: "Standard" },
-          summary: "Add CSV export API endpoint (/api/export.csv)",
-          description:
-            "Create a GET /api/export.csv endpoint that streams customer records as CSV. " +
-            "Must support filtering by date range and return Content-Type: text/csv. " +
-            "Cap results at 100 000 rows and stream response chunks.",
-          labels: ["atlas-demo", "api"],
-          parent: { key: epicKey },
-        }),
-      });
-      if (!apiResp.ok) {
-        const body = await apiResp.text().catch(() => "");
-        throw new Error(`API ticket creation failed (${apiResp.status}): ${body.slice(0, 200)}`);
+      // 4. Find or create Story (API ticket)
+      const apiSearch = await requestJira(
+        `/rest/api/3/search?jql=${encodeURIComponent(`project = ${PROJECT_KEY} AND issuetype = Story AND summary ~ "TD story"`)}`,
+        { headers: { Accept: "application/json" } }
+      );
+      let apiKey: string;
+      let apiFound: string | null = null;
+      if (apiSearch.ok) {
+        const aj = (await apiSearch.json().catch(() => ({}))) as Record<string, unknown>;
+        const issues = (aj.issues as Array<Record<string, unknown>> | undefined) ?? [];
+        if (issues.length > 0) apiFound = String(issues[0].key ?? "");
       }
-      const apiJson = (await apiResp.json()) as Record<string, unknown>;
-      const apiTicketKey = String(apiJson.key ?? "");
-      step(`Created ticket: ${apiTicketKey}`);
-
-      // Bug ticket
-      const bugResp = await requestJira("/rest/api/3/issue", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          project: { key: PROJECT_KEY },
-          issuetype: { name: "Bug" },
-          summary: "Fix login page crash on Safari 15 (CVE-2026-1234)",
-          description:
-            "Users on Safari 15 report a JS crash: TypeError: null is not iterable " +
-            "when the auth token expires and they submit the login form. " +
-            "Reproduction: Safari 15 → let token expire → click Submit Login → crash. " +
-            "Expected: show Session expired message. Actual: unhandled TypeError, white screen.",
-          labels: ["atlas-demo", "bug", "security"],
-        }),
-      });
-      if (!bugResp.ok) {
-        const body = await bugResp.text().catch(() => "");
-        throw new Error(`Bug ticket creation failed (${bugResp.status}): ${body.slice(0, 200)}`);
-      }
-      const bugJson = (await bugResp.json()) as Record<string, unknown>;
-      const bugTicketKey = String(bugJson.key ?? "");
-      step(`Created ticket: ${bugTicketKey}`);
-
-      // 4. (No-op) The epic name is set via the parent link on issue creation.
-      // Jira Cloud epics use `summary` as the name, not customfield_10014.
-
-      // 5. Link bug → blocked by → api
-      // Jira Cloud v3 issue links use linkID + IDs (numeric), not keys.
-      // We need to fetch the issue IDs first.
-      try {
-        const bugFetchResp = await requestJira(`/rest/api/3/issue/${bugTicketKey}?fields=id`);
-        const bugFetchJson = (await bugFetchResp.json()) as Record<string, unknown>;
-        const outwardId = ((bugFetchJson.fields as Record<string, unknown>)?.id as number) ?? 0;
-
-        const apiFetchResp = await requestJira(`/rest/api/3/issue/${apiTicketKey}?fields=id`);
-        const apiFetchJson = (await apiFetchResp.json()) as Record<string, unknown>;
-        const inwardId = ((apiFetchJson.fields as Record<string, unknown>)?.id as number) ?? 0;
-
-        // Find the "is blocked by" link type ID
-        const linkTypesResp = await requestJira("/rest/api/3/linkType");
-        const linkTypesJson = (await linkTypesResp.json()) as Array<Record<string, unknown>>;
-        const blockedByType = linkTypesJson.find((t) => t.name === "is blocked by");
-        const linkTypeId = blockedByType ? String(blockedByType.id) : undefined;
-
-        if (linkTypeId && outwardId && inwardId) {
-          await requestJira("/rest/api/3/issueLink", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              linkTypeId,
-              inwardIssueId: inwardId,
-              outwardIssueId: outwardId,
-            }),
-          });
-          step(`Linked: ${bugTicketKey} → ${apiTicketKey} (is blocked by)`);
-        } else {
-          step(`Issue link skipped (link type ID or issue IDs not resolved)`);
+      if (apiFound) {
+        apiKey = apiFound;
+        step(`API story exists: ${apiKey}`);
+      } else {
+        const r = await requestJira("/rest/api/3/issue", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            fields: {
+              project: { id: projectId },
+              issuetype: { id: STORY_TYPE_ID },
+              parent: { key: epicKey },
+              summary: "TD story: Implement CSV export API endpoint (/api/export.csv)",
+              description: {
+                type: "doc", version: 1,
+                content: [{ type: "paragraph", content: [{ type: "text", text: "Implement GET /api/export.csv that streams the Tally users table as a CSV. Uses the portal profile schema." }] }]
+              },
+            }
+          })
+        });
+        if (!r.ok) {
+          const body = await r.text().catch(() => "");
+          throw new Error(`Story creation failed (${r.status}): ${body.slice(0, 200)}`);
         }
-      } catch (e) {
-        step(`Issue link failed (non-fatal): ${e instanceof Error ? e.message : String(e)}`);
+        apiKey = String((await r.json()).key ?? "");
+        step(`Created API story: ${apiKey}`);
       }
 
-      const summary = `Demo data ready!\nProject: ${projectKey}\nEpic: ${epicKey}\nAPI ticket: ${apiTicketKey}\nBug: ${bugTicketKey}\n\nOpen ${projectKey}-1 or ${bugTicketKey} in Jira to see Atlas in action.`;
-      step(summary);
-      setState((s: PanelState) => ({ ...s, setupRunning: false, setupResult: summary }));
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
+      // 5. Find or create Bug
+      const bugSearch = await requestJira(
+        `/rest/api/3/search?jql=${encodeURIComponent(`project = ${PROJECT_KEY} AND issuetype = Bug AND summary ~ "TD bug"`)}`,
+        { headers: { Accept: "application/json" } }
+      );
+      let bugKey: string;
+      let bugFound: string | null = null;
+      if (bugSearch.ok) {
+        const bj = (await bugSearch.json().catch(() => ({}))) as Record<string, unknown>;
+        const issues = (bj.issues as Array<Record<string, unknown>> | undefined) ?? [];
+        if (issues.length > 0) bugFound = String(issues[0].key ?? "");
+      }
+      if (bugFound) {
+        bugKey = bugFound;
+        step(`Bug exists: ${bugKey}`);
+      } else {
+        const r = await requestJira("/rest/api/3/issue", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            fields: {
+              project: { id: projectId },
+              issuetype: { id: BUG_TYPE_ID },
+              summary: "TD bug: Login page crashes on Safari 15 (duplicate key in Map in src/lib/auth.tsx)",
+              description: {
+                type: "doc", version: 1,
+                content: [{ type: "paragraph", content: [{ type: "text", text: "Repro: open /login on Safari 15. Two duplicate keys in a Map cause a TypeError in src/lib/auth.tsx and crash the login flow. Security team flagged as potential DoS." }] }]
+              },
+            }
+          })
+        });
+        if (!r.ok) {
+          const body = await r.text().catch(() => "");
+          throw new Error(`Bug creation failed (${r.status}): ${body.slice(0, 200)}`);
+        }
+        bugKey = String((await r.json()).key ?? "");
+        step(`Created bug: ${bugKey}`);
+      }
+
+      // 6. Apply blocked-by link (bug is blocked by API story)
+      // Use a comment as a lightweight confirmation — the link itself
+      // is set via issueLink API. If it already exists, skip.
+      const linkSearch = await requestJira(
+        `/rest/api/3/search?jql=${encodeURIComponent(`key = ${bugKey} AND "blocked by" is not null`)}`,
+        { headers: { Accept: "application/json" } }
+      );
+      let linkExists = false;
+      if (linkSearch.ok) {
+        const lj = (await linkSearch.json().catch(() => ({}))) as Record<string, unknown>;
+        linkExists = ((lj.issues as Array<unknown> | undefined) ?? []).length > 0;
+      }
+      if (linkExists) {
+        step(`Blocked-by link already present on ${bugKey}`);
+      } else {
+        const lr = await requestJira("/rest/api/3/issueLink", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            type: { name: "Blocks" },
+            inwardIssue: { key: apiKey },
+            outwardIssue: { key: bugKey },
+          })
+        });
+        step(`Blocked-by link ${lr.ok ? "applied" : "skipped (" + lr.status + ")"}: ${apiKey} → ${bugKey}`);
+      }
+
+      const summary = [
+        `Project: ${PROJECT_KEY} (Tally Dev)`,
+        `Epic:  ${epicKey}`,
+        `Story: ${apiKey}`,
+        `Bug:   ${bugKey}`,
+        `Link:  ${apiKey} Blocks ${bugKey}`,
+      ].join("\n");
+      log.push(`\n${summary}`);
       setState((s: PanelState) => ({
         ...s,
         setupRunning: false,
-        error: `Setup failed: ${msg}`,
+        setupResult: summary,
+        error: null,
+      }));
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : String(e);
+      log.push(`\nSetup failed: ${msg}`);
+      setState((s: PanelState) => ({
+        ...s,
+        setupRunning: false,
+        setupResult: null,
+        error: msg,
       }));
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.setupRunning]);
 
   // Loading spinner
@@ -421,7 +443,7 @@ const App: React.FC = () => {
             {state.setupRunning ? "⚙️ Setting up demo data…" : "⚙️ Setup Demo Data"}
           </Button>
           <Text size="xsmall" color="color.text.subtle">
-            Creates ATLS project + 3 demo issues if they don't already exist.
+            Creates the 3 demo issues (Epic / Story / Bug) + blocked-by link under the existing TD (Tally Dev) project.
           </Text>
           {state.setupResult ? (
             <Stack space="space.025">

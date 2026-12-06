@@ -54,13 +54,13 @@ async function jiraPut<R = J>(r: Route, body: unknown): Promise<R> {
 // Ensure a project exists
 // ---------------------------------------------------------------------------
 
-// The project key to use for the demo. If the "ATLS" project doesn't exist
+// The project key to use for the demo. If the "TD" project doesn't exist
 // and creation is not permitted, we fall back to any existing software
 // project on the site.
-const PREFERRED_PROJECT_KEY = "ATLS";
+const PREFERRED_PROJECT_KEY = "TD";
 
 async function ensureProject(): Promise<{ key: string; id: number }> {
-  // 1. Check if ATLS already exists
+  // 1. Check if TD already exists
   try {
     const r = await jiraGet<J>(route`/rest/api/3/project/${PREFERRED_PROJECT_KEY}`);
     console.log(`[setup] Project ${PREFERRED_PROJECT_KEY} exists (id=${r.id})`);
@@ -69,7 +69,7 @@ async function ensureProject(): Promise<{ key: string; id: number }> {
     // 404 — fall through to creation attempt
   }
 
-  // 2. Try to create ATLS
+  // 2. Try to create TD
   try {
     const created = await jiraPost<J>(route`/rest/api/3/project`, {
       projectKey: PREFERRED_PROJECT_KEY,
@@ -81,7 +81,7 @@ async function ensureProject(): Promise<{ key: string; id: number }> {
     return { key: created.projectKey as string, id: created.projectId as number };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    console.warn(`[setup] Could not create ATLS: ${msg}`);
+    console.warn(`[setup] Could not create TD: ${msg}`);
   }
 
   // 3. Fall back: find any existing software project on the site.
@@ -104,7 +104,7 @@ async function ensureProject(): Promise<{ key: string; id: number }> {
     console.warn(`[setup] Could not list projects: ${msg}`);
   }
 
-  throw new Error("No project available — ATLS not found and no fallback project exists");
+  throw new Error("No project available — TD not found and no fallback project exists");
 }
 
 // ---------------------------------------------------------------------------

@@ -6,7 +6,7 @@
 > - `README.md` says "6 tools (3 skills + 3 Jira primitives)" — **code is authoritative: 9**
 > - LLM: Groq `llama-3.3-70b-versatile` via `https://api.groq.com` (manifest `remotes` + egress allowlist)
 > - Frontend: `src/frontend/index.tsx`, UI Kit only, "Setup Demo Data" + "Ship-it gate" + 3 skill buttons
-> - `scripts/bootstrap-demo.mjs` creates `ATLS` + Epic + API ticket + Bug + `is blocked by` link
+> - `scripts/bootstrap-demo.mjs` creates `TD` (Tally Dev) + Epic + API ticket + Bug + `is blocked by` link
 > - Deployed: app `atlas`, v3.8.0, development env, installed on `one-atlas-cdgn.atlassian.net`
 
 ---
@@ -22,7 +22,7 @@
 
 Atlas is a Forge app wrapping a named Rovo Agent to **triage Jira issues, draft code reviews, and build team-aware test plans** — but every structural write (priority, labels, status) is **gated behind a human "Ship it" click**. The gate is a **boundary check, not a prompt trick**: when `shipItConfirmed` is false, the `jira.update_issue` call is refused **in-flight** and the LLM receives the `BLOCKED` error and retries once the human clicks.
 
-The panel (a `jira:issuePanel` module, UI Kit only) sits on the right-hand side of the issue view. It shows key, summary, status, priority, epic, labels, and three skill buttons — **Triage Issue**, **Draft Code Review**, **Build Test Plan (TWG)** — plus a **Ship-it gate** toggle (`🔒 BLOCKED` → `✅ UNBLOCKED`). A one-click **Setup Demo Data** button (or `scripts/bootstrap-demo.mjs` in a terminal) creates an `ATLS` project, an Epic, an API Standard ticket, a Bug, and an `is blocked by` link, so a judge can go from fresh site to working demo in under a minute.
+The panel (a `jira:issuePanel` module, UI Kit only) sits on the right-hand side of the issue view. It shows key, summary, status, priority, epic, labels, and three skill buttons — **Triage Issue**, **Draft Code Review**, **Build Test Plan (TWG)** — plus a **Ship-it gate** toggle (`🔒 BLOCKED` → `✅ UNBLOCKED`). A one-click **Setup Demo Data** button (or `scripts/bootstrap-demo.mjs` in a terminal) creates an `TD` (Tally Dev) project, an Epic, an API Standard ticket, a Bug, and an `is blocked by` link, so a judge can go from fresh site to working demo in under a minute.
 
 Atlas makes **zero Forge LLM platform calls**. The only LLM path is the operator's OpenAI-compatible endpoint via `ATLAS_LLM_BASE_URL`/`ATLAS_LLM_API_KEY`/`ATLAS_LLM_MODEL`. This submission runs **Groq `llama-3.3-70b-versatile`**, declared in `manifest.yml` under `remotes` and the egress allowlist. The same kernel runs unchanged against OpenAI, Together, Ollama-local, or Bedrock-via-LiteLLM.
 
@@ -52,7 +52,7 @@ Atlas is a **Forge Rovo Agent + Jira issue panel** for autonomous-looking work t
 
 The **Ship-it gate** is the differentiator: a boundary check in `src/lib/agent-loop.ts`, not a prompt trick. Locked by default (reads only); the human's click flips it to unlocked and lets the next structural write through.
 
-A one-click **Setup Demo Data** button (or `scripts/bootstrap-demo.mjs` in a terminal) creates the `ATLS` project, an Epic, an API ticket, a Bug, and the `is blocked by` link in under a minute. The link-aware triage then reads that edge to decide **BLOCKED vs. PROCEED**.
+A one-click **Setup Demo Data** button (or `scripts/bootstrap-demo.mjs` in a terminal) creates the `TD` (Tally Dev) project, an Epic, an API ticket, a Bug, and the `is blocked by` link in under a minute. The link-aware triage then reads that edge to decide **BLOCKED vs. PROCEED**.
 
 All three skills are also **MCP tools** (JSON-RPC 2.0, protocol `2025-03-26`) on a dynamic Forge webtrigger, callable from Claude Desktop, Junie, JetBrains Air, VS Code, or Cursor. On the MCP path, `shipItConfirmed` is hardcoded to `false` — writes must go through the panel where the gate lives.
 
@@ -212,7 +212,7 @@ Every `atlas.*` skill on the MCP path is hardcoded to `shipItConfirmed: false` i
 | Jira data | **Jira REST v3** | `issuelinks`, `customfield_10014` (epic), `components`, `labels` — no EAP |
 | Language | **TypeScript 5** | `tsc --noEmit` → 0 errors against the real SDK typings |
 | Tests | **vitest** | 3 files; no network, no Forge runtime, no LLM call; < 300 ms |
-| Bootstrap | **`scripts/bootstrap-demo.mjs`** | Plain Node, Jira REST v3, bearer token; creates ATLS + 3 issues + `is blocked by` link |
+| Bootstrap | **`scripts/bootstrap-demo.mjs`** | Plain Node, Jira REST v3, bearer token; creates TD + 3 issues + `is blocked by` link |
 | Runtime | **`nodejs24.x`**, 512 MB, arm64 | Per `manifest.yml` `app.runtime` |
 
 ---
@@ -234,7 +234,7 @@ Every `atlas.*` skill on the MCP path is hardcoded to `shipItConfirmed: false` i
 
 **3.** Every skill is also an MCP tool. Nine tools — three skills plus six Jira primitives — served as JSON-RPC 2.0 over a dynamic Forge webtrigger. Any MCP client (Claude Desktop, Junie, JetBrains Air, VS Code, Cursor) can call them. Most entries consume the official Atlassian MCP server; Atlas *exposes* one.
 
-**4.** The demo data is one-click. A Setup button (or a plain Node script) creates an `ATLS` project, an Epic, an API ticket, a Bug, and an `is blocked by` link in under a minute. The agent's link-aware triage then reads that edge to decide BLOCKED vs. PROCEED. The test-plan skill reads the epic, the blocked-by link, components, and labels — all plain Jira REST v3, no EAP whitelist.
+**4.** The demo data is one-click. A Setup button (or a plain Node script) creates an `TD` (Tally Dev) project, an Epic, an API ticket, a Bug, and an `is blocked by` link in under a minute. The agent's link-aware triage then reads that edge to decide BLOCKED vs. PROCEED. The test-plan skill reads the epic, the blocked-by link, components, and labels — all plain Jira REST v3, no EAP whitelist.
 
 **5.** It's deployed. Forge app `atlas`, v3.8.0, installed on a real Jira site (`one-atlas-cdgn.atlassian.net`). The video is < 5 minutes, public on YouTube. Code, tests (9/9 green, sub-300 ms), and this write-up are in the repo. Built for Codegeist 2026 — the "AI agents in the workplace" theme, answered with an agent that works on the org's LLM budget and never writes without permission.
 
