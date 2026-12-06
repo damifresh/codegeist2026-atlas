@@ -53,7 +53,14 @@ the tab in the throwaway Chrome (Cmd-R) and re-run.
 
 ## The human pass
 
-1. `bash scripts/demo-stitch.sh` → silent slideshow mp4 (5 s/frame).
+1. `bash scripts/demo-stitch.sh` → `atlas-demo-raw.mp4`.
+   - **Captions on by default** (`WITH_CAPTIONS=1`): each frame shows its
+     narration beat burned in at the bottom (drawtext from
+     `captions.json` via `scripts/extract-captions.mjs`). The raw cut is
+     watchable with no voiceover.
+   - `WITH_CAPTIONS=0 bash scripts/demo-stitch.sh` for a clean frame
+     (no text) if you'll add subtitles in your editor.
+   - Tunables: `SECONDS_PER_FRAME` (default 5), `FPS` (default 24).
 2. Open `atlas-demo-raw.mp4` in your editor (CapCut, Final Cut, whatever).
 3. Lay voiceover using `captions.json` as your teleprompter.
 4. Trim to <5 min. The beats are already cut at the right moments —

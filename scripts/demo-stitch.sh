@@ -44,38 +44,58 @@ fi
 echo "Stitching ${#FRAMES[@]} frames → $OUT (${SECONDS_PER_FRAME}s/frame, ${FPS}fps)"
 
 # Build the ffmpeg filter chain.
-# With captions: drawtext under each frame for its caption (captions.json).
-# Without: simple concat + crossfade.
-if [ "${WITH_CAPTIONS:-0}" = "1" ] && [ -f docs/video/captions.json ]; then
-  FONT="${FONT:-/System/Library/Fonts/Supplemental/Arial.ttf}"
-  # Build drawtext args from captions.json (one drawtext per frame, chained)
-  FILTERS=$(node -e '
-    const fs = require("fs");
-    const { captions } = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-    const frames = [];
-    // Match captions to frames in filename order.
-    const map = new Map(captions.map(c => [c.step, c.text]));
-    process.stdout.write(""); // no-op; frames come from the shell glob order
-  ' docs/video/captions.json || true)
-  # For simplicity and robustness, without captions is the default; the
-  # drawtext chaining is left as an extension. The silent slideshow is
-  # already enough to lay over voiceover.
-  echo "WITH_CAPTIONS=1 is a starting point — the silent slideshow is the reliable path."
+# The default (WITH_CAPTIONS=1) burns each frame's caption under the frame
+# via drawtext, so the raw cut is watchable on its own (subtitles-style).
+# Set WITH_CAPTIONS=0 for a clean frame with no text (if you'll add subs
+# in your editor instead).
+FONT="$(ls /System/Library/Fonts/Supplemental/Arial*.ttf 2>/dev/null | head -1)"
+[ -z "$FONT" ] && FONT="/System/Library/Fonts/Helvetica.ttc"
+
+# Pre-extract caption text per frame into lines.txt (one caption per frame,
+# in the same order the frames are globbed). captions.json from the
+# autopilot is { steps: [...], captions: [...]} where each caption has a
+# `step` (matching the frame file's prefix) and `text`.
+#
+# We match frame file -> caption text by the numeric prefix: the frame
+# "03-triage-running.png" has prefix "03", and the caption whose step
+# starts with the same beat is the one to burn. Simpler: captions are
+# written in the same order the autopilot produces frames, so we just
+# read them in array order.
+if [ -f docs/video/captions.json ]; then
+  node scripts/extract-captions.mjs || echo "(caption extraction failed — continuing without captions)"
 fi
 
-# Normalize all frames to the same resolution so concat works.
+# Normalize all frames to the same resolution so concat works, and (optionally)
+# burn the matching caption under each frame via drawtext.
 TMPDIR_F="$(mktemp -d)"
 trap 'rm -rf "$TMPDIR_F"' EXIT
 i=0
+CAPFILE="docs/video/captions.lines.txt"
 CONCAT_LIST="$TMPDIR_F/list.txt"
 > "$CONCAT_LIST"
 for f in "${FRAMES[@]}"; do
   i=$((i+1))
-  norm="$TMPDIR_F/$(printf "%02d" "$i").png"
-  # Force a consistent width (1920) and keep aspect ratio; pad to 1920x1080.
-  ffmpeg -y -loglevel error -i "$f" \
-    -vf "scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=black,format=yuv420p" \
-    "$norm"
+  base=$(printf "%02d" "$i")
+  norm="$TMPDIR_F/$base.png"
+
+  # Build the -vf chain: always scale+pad+format; add drawtext if captions.
+  VF="scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=black,format=yuv420p"
+  if [ "${WITH_CAPTIONS:-1}" = "1" ] && [ -f "$CAPFILE" ]; then
+    # Pull this frame's caption (1-indexed) from the lines file.
+    captext=$(sed -n "${i}p" "$CAPFILE")
+    if [ -n "$captext" ]; then
+      # drawtext: 28px white Arial with a soft black box behind, bottom-centered,
+      # leaving 24px of breathing room below the caption.
+      VF="$VF,drawtext=fontfile='$FONT':text='$captext':fontcolor=white:fontsize=26:box=1:boxcolor=black@0.55:boxborderw=10:x=(w-text_w)/2:y=h-th-28"
+    fi
+  fi
+
+  # If one frame fails to normalize (corrupt PNG, ffmpeg hiccup), log it
+  # and continue — a single bad frame shouldn't kill the whole cut.
+  if ! ffmpeg -y -loglevel error -i "$f" -vf "$VF" "$norm"; then
+    echo "  WARN: failed to process $f — skipping" >&2
+    continue
+  fi
   echo "file '$norm'" >> "$CONCAT_LIST"
   echo "duration $SECONDS_PER_FRAME" >> "$CONCAT_LIST"
 done
