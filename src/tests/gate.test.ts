@@ -67,11 +67,14 @@ const ISSUE = {
   labels: [] as string[],
 };
 
-const CONFIG = buildTriageConfig({
-  baseUrl: "https://example.invalid/v1",
-  apiKey: "x",
-  model: "test-model",
-});
+const CONFIG = buildTriageConfig(
+  {
+    baseUrl: "https://example.invalid/v1",
+    apiKey: "x",
+    model: "test-model",
+  },
+  ["Trivial", "Minor", "Major", "Critical", "Blocker"],
+);
 
 const WRITE_PAYLOAD = JSON.stringify({
   tool: "jira.update_issue",

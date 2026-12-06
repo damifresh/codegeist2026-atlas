@@ -114,7 +114,7 @@ export async function handleMcp(event: unknown): Promise<WebTriggerResponse> {
   } catch {
     parsed = null;
   }
-  console.log("ATLAS MCP: method=tools/* parsed jsonrpc body keys:", parsed && typeof parsed === "object" ? Object.keys(parsed as object).join(",") : String(parsed));
+  console.log("ATLAS MCP v3.20-STAMP at " + new Date().toISOString() + " — method=tools/*, jsonrpc body keys: " + (parsed && typeof parsed === "object" ? Object.keys(parsed as object).join(",") : String(parsed)));
   const llm = getLLMConfig();
   const out = await handleMcpRequest(parsed, llm);
   return jsonResponse(out, 200);

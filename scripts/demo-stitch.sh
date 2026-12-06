@@ -56,10 +56,22 @@ fi
 
 # Collect frames in numeric order. (macOS ships bash 3.2 which lacks
 # mapfile; use a portable while-read loop instead.)
+#
+# STRICT count check: the demo is exactly 9 beats (01..09). If there are
+# more than 9 PNGs in the frames dir, a leftover from a previous run is
+# silently stealing a slot from the caption alignment — fail loudly so
+# the user knows to clean the dir, rather than shipping a mislabeled cut.
 FRAMES=()
 while IFS= read -r f; do FRAMES+=("$f"); done < <(ls "$FRAMES_DIR"/0[0-9]-*.png "$FRAMES_DIR"/1[0-9]-*.png 2>/dev/null | sort)
 if [ "${#FRAMES[@]}" -eq 0 ]; then
   echo "No frames matching 0N-*.png or 1N-*.png in $FRAMES_DIR"
+  exit 1
+fi
+if [ "${#FRAMES[@]}" -ne 9 ]; then
+  echo "✗ Expected exactly 9 frames (01-..09-) in $FRAMES_DIR, found ${#FRAMES[@]}:"
+  printf '    %s\n' "${FRAMES[@]}"
+  echo "Remove the stale leftover(s) (e.g. *NOPANEL.png from a failed run)"
+  echo "and re-run:  bash scripts/demo-stitch.sh"
   exit 1
 fi
 echo "Stitching ${#FRAMES[@]} frames → $OUT (${SECONDS_PER_FRAME}s/frame, ${FPS}fps)"
@@ -107,7 +119,14 @@ for f in "${FRAMES[@]}"; do
     if [ -n "$captext" ]; then
       # drawtext: 28px white Arial with a soft black box behind, bottom-centered,
       # leaving 24px of breathing room below the caption.
-      VF="$VF,drawtext=fontfile='$FONT':text='$captext':fontcolor=white:fontsize=26:box=1:boxcolor=black@0.55:boxborderw=10:x=(w-text_w)/2:y=h-th-28"
+      #
+      # Use textfile= (not text=) so apostrophes, em-dashes, and any shell
+      # metacharacters in the caption can't break the filter graph — the
+      # earlier text='$captext' form broke the concatenation whenever a
+      # caption contained a single quote (e.g. 'TD-3 Blocks TD-4' link).
+      capfile="$TMPDIR_F/cap-$base.txt"
+      printf '%s' "$captext" > "$capfile"
+      VF="$VF,drawtext=fontfile='$FONT':textfile='$capfile':fontcolor=white:fontsize=26:box=1:boxcolor=black@0.55:boxborderw=10:x=(w-text_w)/2:y=h-th-28"
     fi
   fi
 

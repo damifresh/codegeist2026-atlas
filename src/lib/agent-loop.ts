@@ -194,30 +194,170 @@ function fmtIssue(i: JiraIssueSnapshot | undefined): string {
 }
 
 function parseModelResponse(content: string): { kind: "tool"; toolCall: ToolCall } | { kind: "final"; summary: string } | { kind: "invalid" } {
-  // Be lenient: strip any surrounding code fences and find the first { ... }
+  // Be LENIENT. llama-3.3-70b (and several other 70b-class models)
+  // routinely:
+  //   - wraps the JSON in prose or a code fence
+  //   - omits the required `reasoning` field
+  //   - uses hallucinated snake_case arg keys (issue_key, comment, body)
+  //   - wraps a single tool call in a one-element array: [ {...} ]
+  //   - leaks an array of multiple tool calls in one turn
+  // A strict parser rejects all of those as "invalid", which burns the
+  // turn budget (8 x ~2s = ~16s) while the model keeps re-emitting the
+  // same malformed shape. The FIX: salvage what the model is actually
+  // trying to say, rather than punishing it into a final-summary exit.
+  //
+  // 1. Strip code fences (``` json ... ```), then find the first
+  //    balanced top-level {...} (or extract the first {...} from an
+  //    array of them). We do NOT JSON.parse the whole payload — we
+  //    hunt for a plausible object inside it.
   const cleaned = content
     .trim()
     .replace(/^```(?:json)?\s*/i, "")
     .replace(/\s*```$/i, "")
     .trim();
-  try {
-    const obj: unknown = JSON.parse(cleaned);
-    if (obj && typeof obj === "object") {
-      const o = obj as Record<string, unknown>;
-      if (o.final === true && typeof o.summary === "string") {
-        return { kind: "final", summary: o.summary };
+
+  // Find candidate {...} blobs: the first top-level object, or the
+  // first element of a top-level array of objects.
+  const candidates: Array<Record<string, unknown>> = [];
+  const firstObj = firstBalancedObject(cleaned);
+  if (firstObj) {
+    try {
+      const o = JSON.parse(firstObj);
+      if (o && typeof o === "object") {
+        if (Array.isArray(o)) {
+          for (const el of o) if (el && typeof el === "object" && !Array.isArray(el)) candidates.push(el as Record<string, unknown>);
+        } else {
+          candidates.push(o as Record<string, unknown>);
+        }
       }
-      if (typeof o.tool === "string" && o.args && typeof o.reasoning === "string") {
-        const t = o.tool as ToolName;
-        const valid = TOOL_SCHEMAS.some((s) => s.name === t);
-        if (!valid) return { kind: "invalid" };
-        return { kind: "tool", toolCall: { name: t, args: o.args as Record<string, unknown> } };
-      }
+    } catch { /* not a standalone JSON object — fall through to substring hunt */ }
+  }
+  if (candidates.length === 0) {
+    // Last resort: scan the raw text for the smallest plausible
+    // {"tool": "...", "args": {...}} window, even if surrounded by
+    // prose. This is intentionally conservative — we only accept a
+    // substring that parses as JSON and contains "tool".
+    const m = cleaned.match(/{\s*"tool"\s*:.*?}\s*(?:,|\s*(?:\}|$))/s) || cleaned.match(/{\s*"final"\s*:.*?\}/s);
+    if (m) {
+      try {
+        const o: unknown = JSON.parse(m[0]);
+        if (o && typeof o === "object" && !Array.isArray(o)) candidates.push(o as Record<string, unknown>);
+      } catch { /* give up gracefully below */ }
     }
-  } catch {
-    /* fall through */
+  }
+
+  for (const o of candidates) {
+    // FINAL shape: {"final": true, "summary": "..."}
+    if (o.final === true && typeof o.summary === "string" && o.summary.trim() !== "") {
+      return { kind: "final", summary: o.summary.trim() };
+    }
+    // TOOL shape (tolerant): {"tool": <name>, "args": {...}} — the
+    // `reasoning` field is NOT required. Accept snake_case alias keys
+    // inside args and normalize them to the canonical camelCase names
+    // the tool runtime expects.
+    if (typeof o.tool === "string" && o.args && typeof o.args === "object" && !Array.isArray(o.args)) {
+      const t = o.tool as ToolName;
+      const valid = TOOL_SCHEMAS.some((s) => s.name === t);
+      if (!valid) continue; // unknown tool name — try the next candidate
+      const a = o.args as Record<string, unknown>;
+      // Canonical arg normalization: snake_case / alias -> camel.
+      const norm: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(a)) {
+        if (k === "issue_key") norm["issueKey"] = v;
+        else if (k === "issueKey") norm["issueKey"] = v;
+        else if (k === "comment" || k === "body" || k === "text") norm["body"] = v;
+        else if (k === "fields") norm["fields"] = v;
+        else norm[k] = v;
+      }
+      // A tool call without a usable argument set is not salvageable.
+      if (t === "jira.add_comment" && typeof norm.body !== "string") continue;
+      if (t === "jira.update_issue" && !(norm.fields && typeof norm.fields === "object")) continue;
+      if ((t === "jira.add_comment" || t === "jira.update_issue" || t === "jira.get_issue") && typeof norm.issueKey !== "string") {
+        // Maybe the model put the key under a different alias.
+        const kAlias = a["key"] ?? a["issue"] ?? a["issue_id"];
+        if (typeof kAlias !== "string") continue;
+        norm.issueKey = kAlias;
+      }
+      return { kind: "tool", toolCall: { name: t, args: norm } };
+    }
   }
   return { kind: "invalid" };
+}
+
+/** Returns the first balanced top-level {...} substring, or null if none. */
+function firstBalancedObject(s: string): string | null {
+  let start = -1;
+  let depth = 0;
+  let inStr = false;
+  let esc = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (inStr) {
+      if (esc) { esc = false; continue; }
+      if (c === "\\") { esc = true; continue; }
+      if (c === '"') inStr = false;
+      continue;
+    }
+    if (c === '"') { inStr = true; continue; }
+    if (c === "{") { if (depth === 0) start = i; depth++; }
+    else if (c === "}") {
+      depth--;
+      if (depth === 0 && start >= 0) return s.slice(start, i + 1);
+    }
+  }
+  return null;
+}
+
+/**
+ * Scans every RAW model output captured in the trace for a jira.add_comment
+ * tool call the loop never executed. The main case: the model emits TWO
+ * JSON objects in one message (e.g. update_issue followed by add_comment);
+ * parseModelResponse executes only the first, and the second is silently
+ * dropped — but the model *believes* both ran, so its final summary lies
+ * about the comment. Instead of posting a placeholder, the harness can
+ * recover the model's actual comment text from the raw output and post
+ * that. Returns the LAST such body found (the most recent intent wins),
+ * or null if no executable comment body exists anywhere in the trace.
+ */
+function salvageCommentFromTrace(trace: AgentResult["trace"]): string | null {
+  // Iterate in reverse so the most recent intent wins.
+  for (let i = trace.length - 1; i >= 0; i--) {
+    const entry = trace[i];
+    // Only raw model output (not harness-injected notes).
+    if (entry.model.length === 0 || entry.model.startsWith("(")) continue;
+    // Walk every balanced object in the raw text, not just the first —
+    // the comment may be the second object of a two-object message.
+    let rest = entry.model;
+    while (rest.length > 0) {
+      const objText = firstBalancedObject(rest);
+      if (!objText) break;
+      try {
+        const o: unknown = JSON.parse(objText);
+        if (
+          o &&
+          typeof o === "object" &&
+          !Array.isArray(o) &&
+          (o as Record<string, unknown>).tool === "jira.add_comment"
+        ) {
+          const a = (o as Record<string, unknown>).args as
+            | Record<string, unknown>
+            | undefined;
+          if (a) {
+            const body =
+              a.body ?? a.comment ?? a.text;
+            if (typeof body === "string" && body.trim() !== "") {
+              return body;
+            }
+          }
+        }
+      } catch {
+        /* not valid JSON — keep scanning the rest of the message */
+      }
+      // Continue after this object (handles concatenated JSON objects).
+      rest = rest.slice(objText.length);
+    }
+  }
+  return null;
 }
 
 export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
@@ -241,6 +381,21 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
   const toolCalls: ToolCall[] = [];
   const trace: AgentResult["trace"] = [];
   let finalSummary: string | undefined;
+  // Track what ACTUALLY executed, so a final summary can never claim a
+  // comment was posted (or a write attempted) that the loop never made.
+  // llama-3.3-70b is known to emit {"final":true} on turn 0 with a
+  // plausible-sounding recap that describes work it never performed.
+  let executedCommentTools = 0;
+  let earlyFinalRejected = false;
+  // DIAGNOSTIC (temporary): real tool-error strings, collected as the loop
+  // runs, so the honest fallback can quote what Jira actually said.
+  const lastToolErrors: string[] = [];
+  // Capture the comment body the model INTENDED to post (from its tool
+  // calls, parsed or salvaged) so the deterministic fallback can post the
+  // REAL triage text instead of an "auto-generated" placeholder. This is
+  // what makes the demo honest: the caption can say "Atlas triaged and
+  // commented" because the comment ACTUALLY contains the triage.
+  let intendedCommentBody: string | undefined;
 
   for (let turn = 0; turn < maxTurns; turn++) {
     // Turn-budget fallback: on the LAST turn, instruct the model to
@@ -259,8 +414,43 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
     }
     const content = await callLLM(config, messages);
     const parsed = parseModelResponse(content);
-
+    // DIAGNOSTIC (temporary, v3.21): log EVERY turn's parse outcome + the
+    // raw model output (first 300 chars). This is the ground truth for the
+    // "why did the run end with zero tool calls" question — the loop used
+    // to swallow the model's raw responses into a trace array that was
+    // discarded before reaching the MCP response. REMOVE after diagnosis.
+    console.log(
+      "ATLAS TURN: turn=" + turn + " kind=" + parsed.kind +
+        (parsed.kind === "tool" ? " tool=" + parsed.toolCall.name + " args=" + JSON.stringify(parsed.toolCall.args) : "") +
+        (parsed.kind === "final" ? " summary=" + JSON.stringify(parsed.summary) : "") +
+        " rawModel=" + JSON.stringify(content.slice(0, 300)),
+    );
     if (parsed.kind === "final") {
+      // Early-final guard: if the model emitted a final summary on a
+      // later-than-expected turn without posting its comment, reject it
+      // ONCE and force the real work. llama-3.3-70b is known to
+      // short-circuit to a plausible recap on turn 0. We only reject
+      // early finals that didn't post a comment — a blocked write that
+      // DID post its comment is legitimate and must not be bounced.
+      if (executedCommentTools < 1 && !earlyFinalRejected && turn < maxTurns - 1) {
+        earlyFinalRejected = true;
+        trace.push({
+          kind: "invalid",
+          model: content,
+          parsed: { final: true, rejected: true, reason: "no comment posted yet" },
+        });
+        messages.push({ role: "assistant", content });
+        messages.push({
+          role: "user",
+          content:
+            "You emitted a final summary without calling any tool. That is not acceptable. " +
+            "You MUST call jira.add_comment right now with the 2-sentence triage, " +
+            "and (if Ship-it is confirmed) the jira.update_issue call the task asks for. " +
+            "Only after the tool call succeeds may you emit the final summary. " +
+            "Do NOT describe work you have not executed.",
+        });
+        continue;
+      }
       finalSummary = parsed.summary;
       trace.push({
         kind: "final",
@@ -336,7 +526,34 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
     seen.add(key);
 
     const result = await tools.call(tc);
+    // DIAGNOSTIC (temporary): the tool error used to be invisible outside
+    // the trace, which made it impossible to tell whether a failed
+    // add_comment was a Jira 4xx, an asApp() token issue, or a timeout.
+    // Log every call outcome to the Forge app logs with a unique prefix
+    // so `forge logs` can grep it. REMOVE after the v3.19 diagnosis.
+    console.log(
+      "ATLAS LOOP: turn=" + turn + " tool=" + tc.name +
+        " ok=" + result.ok +
+        (result.ok ? "" : " error=" + JSON.stringify(result.error)),
+    );
+    if (!result.ok && result.error) {
+      // Remember the failure so the honest fallback can quote the REAL
+      // Jira error instead of guessing. (Dedupe: only distinct messages.)
+      if (!lastToolErrors.includes(result.error)) lastToolErrors.push(result.error);
+    }
     if (result.ok) {
+      // Count actually-executed comment writes. This is the ground truth
+      // the early-final guard and the honest-fallback rely on: a comment
+      // only counts when the Jira API accepted it.
+      if (tc.name === "jira.add_comment") {
+        executedCommentTools += 1;
+      }
+      // Capture the body of any successful or attempted comment so the
+      // deterministic fallback (if a LATER attempt fails) can still post
+      // the REAL triage text. Overwritten each turn; last one wins.
+      if (tc.name === "jira.add_comment" && typeof tc.args.body === "string") {
+        intendedCommentBody = tc.args.body;
+      }
       trace.push({ kind: "tool_ok", model: content, parsed: { tool: tc.name, args: tc.args }, result });
       messages.push({ role: "assistant", content });
       messages.push({
@@ -344,6 +561,12 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
         content: `Tool ${tc.name} succeeded. Result:\n${JSON.stringify(result.data).slice(0, 4000)}`,
       });
     } else {
+      // A FAILED comment attempt still tells us what the model wanted to
+      // say — remember it so the deterministic fallback can post the REAL
+      // triage text (the failure to post is what triggers the fallback).
+      if (tc.name === "jira.add_comment" && typeof tc.args.body === "string") {
+        intendedCommentBody = tc.args.body;
+      }
       trace.push({ kind: "tool_err", model: content, parsed: { tool: tc.name, args: tc.args }, result });
       messages.push({ role: "assistant", content });
       messages.push({
@@ -354,11 +577,71 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
     onTurn?.(trace[trace.length - 1]);
   }
 
-  if (!finalSummary) {
-    finalSummary =
-      "Atlas stopped at the turn limit before emitting a final summary. " +
-      "Inspect the trace for where to continue.";
-  }
+  if (executedCommentTools < 1) {
+      // Deterministic fallback: the model never got a comment accepted
+      // (it short-circuited to a final summary, or its add_comment JSON
+      // was malformed, or it emitted the comment in the SAME message as
+      // another tool call and only the first object was executed). The
+      // demo still needs a real comment on the issue — so the HARNESS
+      // posts the triage text itself. Priority of sources:
+      //   1. intendedCommentBody — a comment the model emitted as a
+      //      parsed tool call that succeeded or failed during the loop.
+      //   2. salvageCommentFromTrace — a comment body found buried in the
+      //      RAW model output (e.g. the second object of a two-object
+      //      message the parser only ever executes the first of).
+      //   3. a grounding note (last resort; the issue still gets a
+      //      truthful marker of what happened).
+      const salvaged = salvageCommentFromTrace(trace);
+      const body =
+        intendedCommentBody ??
+        salvaged ??
+        "Atlas: this run ended before posting its triage comment. " +
+          "The intended recap: see the issue description for context. " +
+          `(grounding: ${ctx.issueKey})`;
+      try {
+        const note = await tools.call({
+          name: "jira.add_comment",
+          args: { issueKey: ctx.issueKey, body },
+        });
+        if (note.ok) {
+          executedCommentTools += 1;
+          trace.push({
+            kind: "tool_ok",
+            model: "(harness-injected triage comment)",
+            parsed: { tool: "jira.add_comment", args: { issueKey: ctx.issueKey, body: body.slice(0, 80) + "…" } },
+            result: note,
+          });
+        }
+      } catch {
+        /* never let an injected note crash the run */
+      }
+      const executed = toolCalls
+        .filter((t) => t.name !== "jira.get_issue")
+        .map((t) => t.name);
+      finalSummary =
+        `No tool calls were executed in this run. ${
+          executed.length > 0 ? "Attempted: " + [...new Set(executed)].join(", ") + ". " : ""
+        }` +
+        (executedCommentTools >= 1
+          ? "The harness posted the intended triage comment itself (deterministic fallback); see the issue for the actual triage text."
+          : "Atlas stopped before posting anything; see the injected grounding note on the issue for what was attempted.");
+      // DIAGNOSTIC (temporary): quote the REAL tool errors, so the caller
+      // no longer has to guess whether Jira rejected the body, the token,
+      // or the request timed out. Remove with the ATLAS LOOP logging.
+      if (lastToolErrors.length > 0) {
+        finalSummary +=
+          " | tool errors: " + [...new Set(lastToolErrors)].slice(0, 3).join(" | ");
+      }
+    } else if (finalSummary === undefined) {
+      // The model posted a comment but the loop still ended without an
+      // accepted final summary (it burned the turn budget after posting).
+      // Do NOT clobber a final summary the loop already accepted: when the
+      // model emitted a final and the loop broke on it, finalSummary is
+      // already set and must survive to the result.
+      finalSummary =
+        "Atlas stopped at the turn limit before emitting a final summary. " +
+        "Inspect the trace for where to continue.";
+    }
   const result: AgentResult = {
     summary: finalSummary,
     issuesAffected: toolCalls

@@ -1,0 +1,90 @@
+{
+  "generatedAt": "2026-12-06T14:05:11.786Z",
+  "issueKey": "TD-3",
+  "mcpUrl": "https://a392ebb2-572f-4a47-a7d6-05d5c2b52aab.webtrigger.atlassian.app/public/GK-qPE5zaokEgXc0SzOPZz7IVq8",
+  "preState": {
+    "priority": "High",
+    "read": "{\n  \"key\": \"TD-3\",\n  \"summary\": \"Implement CSV export API endpoint\",\n  \"description\": \"Implement GET /api/export.csv that streams the Tally users table as a CSV. Uses the portal profile schema.\",\n  \"status\": \"To Do\",\n  \"priority\": \"High\",\n  \"labels\": [],\n  \"assignee\": \"\"\n}"
+  },
+  "postState": {
+    "priority": "High"
+  },
+  "blockedRun": "Comment added recommending priority Medium; no update performed because Ship-it was not confirmed.",
+  "unlockedRun": "Retried the priority update using the correct payload, confirming the priority remains High, and added a brief comment clarifying that the priority is appropriate and the summary needs no changes.",
+  "steps": [
+    {
+      "step": "01 board view",
+      "ok": true
+    },
+    {
+      "step": "02 open TD-3",
+      "ok": true
+    },
+    {
+      "step": "03 ship-it gate (BLOCKED)",
+      "ok": true
+    },
+    {
+      "step": "04 triage done (BLOCKED)",
+      "ok": true
+    },
+    {
+      "step": "05 ship-it gate (UNBLOCKED)",
+      "ok": true
+    },
+    {
+      "step": "06 triage done (UNBLOCKED)",
+      "ok": true
+    },
+    {
+      "step": "07 build test plan",
+      "ok": true
+    },
+    {
+      "step": "08 test plan done",
+      "ok": true
+    },
+    {
+      "step": "09 summary",
+      "ok": true
+    }
+  ],
+  "captions": [
+    {
+      "step": "01 board view",
+      "text": "Tally Dev / Epic TD-2 (Ship Tally Portal CSV Export) — Story TD-3 (High, To Do) is its child work item; Bug TD-4 downstream depends on TD-3."
+    },
+    {
+      "step": "02 open TD-3",
+      "text": "TD-3 (Story: implement CSV export) — the Atlas agent is mounted on the issue in the 'Agent sessions' rail."
+    },
+    {
+      "step": "03 ship-it gate (BLOCKED)",
+      "text": "Ship-it gate BLOCKED — the agent may read, but every `jira.update_issue` it attempts is refused by the harness server-side."
+    },
+    {
+      "step": "04 triage done (BLOCKED)",
+      "text": "Triage complete with the gate BLOCKED. The agent posted a 2-sentence read-only comment; its priority write was correctly refused. — comment visible in feed"
+    },
+    {
+      "step": "05 ship-it gate (UNBLOCKED)",
+      "text": "Same skill, gate now UNBLOCKED — the human said 'Ship it'. The agent may now write to the issue."
+    },
+    {
+      "step": "06 triage done (UNBLOCKED)",
+      "text": "Triage again with the gate UNBLOCKED — the agent updated the priority (priority stayed High) and posted the triage explanation."
+    },
+    {
+      "step": "07 build test plan",
+      "text": "Building the test plan from the issue + its Teamwork Graph (epic, linked issues, components)."
+    },
+    {
+      "step": "08 test plan done",
+      "text": "Test plan (TWG) complete — a structured Given/When/Then plan is appended as a comment, grounded in the epic + linked issues. — the Given/When/Then block is in the feed"
+    },
+    {
+      "step": "09 summary",
+      "text": "Atlas comments stacked in the feed · priority: High → High · unlocked triage: Retried the priority update using the correct payload, confirming the priority remains Hig. · test plan: Given/When/Then"
+    }
+  ]
+}

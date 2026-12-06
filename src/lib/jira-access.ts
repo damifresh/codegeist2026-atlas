@@ -90,6 +90,20 @@ export type JiraAccess = {
     fields: Record<string, unknown>,
   ) => Promise<unknown>;
   addComment: (issueKey: string, body: string) => Promise<unknown>;
+   /**
+    * GET /rest/api/3/priority — the set of priority names that EXIST
+    * in this Jira site. Different projects use different priority
+    * schemes (the TD/Tally project uses Critical/Highest/High/Medium/
+    * Low/Lowest/Informational, NOT the Major/Minor/Blocker/Trivial set
+    * the Atlas task prompt historically taught the model). A priority
+    * update with a non-existent name returns 400
+    * "Specify the Priority (id or name) in the string format".
+    *
+    * The triage skill fetches this list and injects it into the task
+    * prompt so the model only proposes priorities that Jira will
+    * actually accept. (Read-only; works via asApp in a webtrigger.)
+    */
+   getPriorities: () => Promise<string[]>;
 };
 
 export function createJiraAccess(): JiraAccess {
@@ -157,6 +171,17 @@ export function createJiraAccess(): JiraAccess {
         if (!sr.ok) throw new Error(`POST failed: ${sr.status}`);
         const r = (await sr.json().catch(() => ({}))) as Json;
         return { ok: true, issueKey, commentId: r.id };
+      }),
+    getPriorities: () =>
+      wrap<string[]>(async () => {
+        const sr = (await api.asApp().requestJira(
+          route`/rest/api/3/priority`,
+          { method: "GET" },
+        )) as Response;
+        if (!sr.ok) throw new Error(`GET priorities failed: ${sr.status}`);
+        const r = (await sr.json()) as Json[];
+        return r.map((p) => p && typeof p === "object" ? (p as Json).name as string : "")
+          .filter((n) => typeof n === "string" && n !== "");
       }),
   };
 }

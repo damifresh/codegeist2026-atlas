@@ -32,24 +32,32 @@ throwaway Chrome (port 9229, logged in as you)
 | Demo data present | `TD-2` / `TD-3` / `TD-4` + `TD-3 Blocks TD-4` (already present). |
 | ffmpeg | `brew install ffmpeg` (needed only for `demo-stitch.sh`; the frame capture itself needs no deps). |
 
-## The autonomous run
+## The autonomous run (single command)
 
 ```bash
 cd codegeist2026
-node scripts/demo-autopilot.mjs
+node scripts/run-demo.mjs
 ```
 
-That produces `docs/video/frames/01-board.png` … `09-testplan-done.png`
-plus `docs/video/captions.json` (the narration beats, one per frame).
+That single command drives steps 1-4 with **zero human clicks**:
 
-The run is **autonomous**: it navigates the tabs, waits for the panel,
-clicks the buttons, waits for each skill to settle (up to 90–120 s), and
-saves a screenshot at each beat. It writes **nothing to your main Chrome
-profile** and does **not** touch keychain / TCC / your real browser.
+1. **Ensure Chrome** — if the throwaway Chrome isn't on `127.0.0.1:9229`,
+   it launches it (TCC-free; only needs a one-time Screen-Recording grant
+   if macOS prompts — the CDP path itself doesn't need it).
+2. **Reload + wait** — CDP `Page.reload` on the `/browse/TD-3` tab (no
+   osascript / no System Events / no keychain), then waits up to 45 s for
+   the Atlas panel to hydrate.
+3. **Autopilot** — `node scripts/demo-autopilot.mjs` captures the 9 framed
+   beats + `captions.json`.
+4. **Stitch** — `bash scripts/demo-stitch.sh` → `docs/video/atlas-demo-raw.mp4`
+   (1080p H.264, captions burned in).
 
-**If the panel hasn't rendered yet** (common right after a fresh deploy),
-the script exits with a clear message and saves a reference frame. Refresh
-the tab in the throwaway Chrome (Cmd-R) and re-run.
+It ends with a **handoff** reminding you of steps 5-6 (voiceover + YouTube
++ DevPost), which stay with you by design.
+
+To run the pieces by hand instead:
+- `node scripts/demo-autopilot.mjs`  (the CDP frame capture)
+- `bash scripts/demo-stitch.sh`       (the ffmpeg slideshow)
 
 ## The human pass
 
