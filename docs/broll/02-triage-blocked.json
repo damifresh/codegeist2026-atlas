@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"No issue snapshot was provided, so the summary, description, and issue key are unknown. Without this data I cannot determine an appropriate priority or propose a revised summary, nor can I add a comment to the issue."}]}}

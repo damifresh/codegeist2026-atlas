@@ -177,7 +177,11 @@ modules:
       urlFormat: v2
       response:
         type: dynamic
-      description: Creates the demo Jira project, components, and issues.
+      product:
+        name: JIRA
+        triggers:
+          - type: OnDemand
+      description: Creates the demo Jira project, components, and issues (user-token via OnDemand).
 
 # ============================================================
 # Permissions — scopes required by the app

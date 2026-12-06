@@ -17,6 +17,7 @@
 //   }
 
 import type { AgentConfig } from "./types";
+import api, { route } from "@forge/api";
 import { runTriageSkill } from "./skills/triage-issue";
 import { runCodeReviewSkill } from "./skills/draft-code-review";
 import { runTestPlanSkill } from "./skills/build-test-plan";
@@ -134,6 +135,113 @@ export function buildMcpTools(llm: AgentConfig["llm"]): McpToolSpec[] {
         return {
           content: [{ type: "text", text: JSON.stringify(snap, null, 2) }],
         };
+      },
+    },
+    {
+      name: "atlas.jira_list_projects",
+      description: "List Jira projects visible to the app token (key, name, id). Used for demo-data bootstrap.",
+      inputSchema: { type: "object", properties: {} },
+      async run() {
+        // asApp() can list projects the app has been granted access to
+        const sr = (await api.asApp().requestJira(
+          route`/rest/api/3/project?maxResults=50`,
+          { method: "GET" },
+        )) as Response;
+        if (!sr.ok) throw new Error(`list-projects failed: ${sr.status} ${(await sr.text().catch(() => ""))}`);
+        const r = (await sr.json()) as Json;
+        const list = Array.isArray(r) ? r : ((r as Json).projects ?? []);
+        const slim = (list as Json[]).map(p => ({ key: p.key, name: p.name, id: p.id }));
+        return { content: [{ type: "text", text: JSON.stringify(slim, null, 2) }] };
+      },
+    },
+    {
+      name: "atlas.jira_create_issue",
+      description: "Create a Jira issue in a given project. Used for demo-data bootstrap. Tries asUser (requestJira fallback) then asApp.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          projectKey: { type: "string" },
+          issuetype: { type: "string" },
+          summary: { type: "string" },
+          description: { type: "string" },
+          labels: { type: "array", items: { type: "string" } },
+          parentKey: { type: "string" },
+        },
+        required: ["projectKey", "issuetype", "summary"],
+      },
+      async run(args) {
+        const body: Json = {
+          project: { key: args.projectKey },
+          issuetype: { name: args.issuetype },
+          summary: args.summary,
+        };
+        if (args.description) body.description = args.description;
+        if (args.labels) body.labels = args.labels;
+        if (args.parentKey) body.parent = { key: args.parentKey };
+        const payload = JSON.stringify(body);
+
+        // Try 1: requestJira (user context; in webtrigger falls back to app token)
+        let resp = (await api.requestJira(
+          route`/rest/api/3/issue`,
+          { method: "POST", headers: { "Content-Type": "application/json" }, body: payload },
+        )) as Response;
+
+        let used = "requestJira";
+        if (!resp.ok) {
+          // Try 2: asApp
+          resp = (await api.asApp().requestJira(
+            route`/rest/api/3/issue`,
+            { method: "POST", headers: { "Content-Type": "application/json" }, body: payload },
+          )) as Response;
+          used = "asApp";
+        }
+
+        const text = await resp.text().catch(() => "");
+        let json: Json = {};
+        try { json = JSON.parse(text); } catch { /* */ }
+        if (!resp.ok) {
+          return {
+            content: [{ type: "text", text: JSON.stringify({
+              ok: false, used, status: resp.status,
+              body: text.slice(0, 500),
+            }, null, 2) }],
+          };
+        }
+        return { content: [{ type: "text", text: JSON.stringify({
+          ok: true, used, key: json.key,
+        }, null, 2) }] };
+      },
+    },
+    {
+      name: "atlas.jira_create_project",
+      description: "Create a Jira project (key, name). Requires app to have project-admin scope. Used for demo-data bootstrap.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          projectKey: { type: "string" },
+          projectName: { type: "string" },
+          projectTypeKey: { type: "string", default: "software" },
+        },
+        required: ["projectKey", "projectName"],
+      },
+      async run(args) {
+        const body: Json = {
+          projectKey: args.projectKey,
+          projectName: args.projectName,
+          projectTypeKey: args.projectTypeKey ?? "software",
+          isPrivate: false,
+        };
+        const sr = (await api.asApp().requestJira(
+          route`/rest/api/3/project`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          },
+        )) as Response;
+        if (!sr.ok) throw new Error(`create-project failed: ${sr.status} ${(await sr.text().catch(() => ""))}`);
+        const r = (await sr.json()) as Json;
+        return { content: [{ type: "text", text: JSON.stringify({ key: r.projectKey ?? args.projectKey, id: r.projectId ?? r.id }, null, 2) }] };
       },
     },
     {

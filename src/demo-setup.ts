@@ -14,17 +14,24 @@ import api, { route, type Route } from "@forge/api";
 type J = Record<string, unknown>;
 
 // ---------------------------------------------------------------------------
-// Jira helper wrappers — accept a Route object (built at call sites)
+// Jira helper wrappers — USER token (asUser)
+//
+// The app token (api.requestJira) gets 400 on project creation because it
+// lacks admin scope on this instance. The user token (api.asUser().requestJira)
+// impersonates the user who triggered the function, which HAS project admin
+// rights on the developer site. This lets us drive setup from terminal via:
+//   forge function invoke --fn atlasDemoSetup
+// or via the webtrigger with an Authorization: Bearer header.
 // ---------------------------------------------------------------------------
 
-async function jiraGet<R = J>(r: Route, init?: Parameters<typeof api.requestJira>[1]): Promise<R> {
-  const resp = (await api.requestJira(r, init ?? {})) as Response;
+async function jiraGet<R = J>(r: Route, init?: Record<string, unknown>): Promise<R> {
+  const resp = (await api.asUser().requestJira(r, init ?? {})) as Response;
   if (!resp.ok) throw new Error(`GET → ${resp.status}: ${(await resp.text().catch(() => ""))}`);
   return resp.json() as Promise<R>;
 }
 
 async function jiraPost<R = J>(r: Route, body: unknown): Promise<R> {
-  const resp = (await api.requestJira(r, {
+  const resp = (await api.asUser().requestJira(r, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -34,7 +41,7 @@ async function jiraPost<R = J>(r: Route, body: unknown): Promise<R> {
 }
 
 async function jiraPut<R = J>(r: Route, body: unknown): Promise<R> {
-  const resp = (await api.requestJira(r, {
+  const resp = (await api.asUser().requestJira(r, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
