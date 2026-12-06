@@ -27,6 +27,10 @@ modules:
       handler: rovo-agent.handleIssueUpdated
     - key: atlasMcpEp
       handler: rovo-agent.handleMcp
+    - key: atlasDemoSetup
+      handler: demo-setup.setup
+    - key: atlasResolver
+      handler: resolvers/panel.handler
 
   # ----------------------------------------------------------
   # Rovo Agent — conversational entry point for Atlas
@@ -128,6 +132,18 @@ modules:
           description: Jira project key.
 
   # ----------------------------------------------------------
+  # Jira Issue Panel — UI for the Ship-it gate
+  # ----------------------------------------------------------
+  jira:issuePanel:
+    - key: atlas-panel
+      resource: atlas-ui
+      resolver:
+        function: atlasResolver
+      render: native
+      title: Atlas Agent
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+
+  # ----------------------------------------------------------
   # Web triggers — dynamic type, no built-in auth.
   # Handlers implement their own auth via ATLAS_WEBHOOK_SECRET.
   # ----------------------------------------------------------
@@ -156,6 +172,12 @@ modules:
       response:
         type: dynamic
       description: Liveness probe returning 200 with ok true.
+    - key: demo-setup-endpoint
+      function: atlasDemoSetup
+      urlFormat: v2
+      response:
+        type: dynamic
+      description: Creates the demo Jira project, components, and issues.
 
 # ============================================================
 # Permissions — scopes required by the app
@@ -164,6 +186,8 @@ permissions:
   scopes:
     - "read:jira-work"
     - "write:jira-work"
+    - "manage:jira-configuration"
+    - "manage:jira-project"
   external:
     fetch:
       backend:
@@ -177,6 +201,13 @@ remotes:
     baseUrl: "https://api.groq.com"
     operations:
       - fetch
+
+# ============================================================
+# Resources (frontend files served to Forge UI Kit contexts)
+# ============================================================
+resources:
+  - key: atlas-ui
+    path: src/frontend/index.tsx
 
 # ============================================================
 # App metadata (top-level section)
