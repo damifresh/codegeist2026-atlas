@@ -1,25 +1,21 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": ["ES2022", "DOM"],
-    "module": "ESNext",
+    "module": "ES2022",
     "moduleResolution": "Bundler",
+    "lib": ["ES2022"],
+    "outDir": "dist",
+    "rootDir": "src",
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true,
-    "declaration": false,
-    "sourceMap": true,
-    "noEmitOnError": true,
-    "outDir": "dist",
-    "types": ["node"],
-    "paths": {
-      "@forge/apis": ["./src/stubs/forge-apis.ts"],
-      "@forge/express": ["./src/stubs/forge-apis.ts"]
-    },
-    "baseUrl": "."
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true
   },
-  "include": ["src/**/*", ".forge/**/*.cts"],
+  "include": ["src/**/*"],
   "exclude": ["node_modules", "dist"]
 }

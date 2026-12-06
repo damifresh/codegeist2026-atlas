@@ -1,14 +1,4 @@
 node_modules/
-dist/
-.dev/
+.idea/
+/.forge/
 .env
-.env.*
-!.env.example
-*.log
-forge-*.log
-*.tgz
-.DS_Store
-coverage/
-.vite/
-.vitest/
-forge.tunnel.log

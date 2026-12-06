@@ -1,22 +1,24 @@
 {
-  "name": "atlas-forge-agent",
-  "version": "0.0.1",
-  "description": "Atlas - Forge Remote Agent for Codegeist 2026",
-  "private": true,
+  "name": "atlas",
+  "version": "1.0.0",
+  "description": "Atlas — Forge Remote Agent + Jira bot for Codegeist 2026",
+  "type": "module",
+  "main": "src/rovo-agent.js",
   "scripts": {
-    "dev": "forge tunnel",
-    "create-site": "forge site provision",
-    "lint": "echo 'lint not configured yet'",
+    "build": "tsc",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "lint": "tsc --noEmit",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@forge/api": "^8.5.1"
+    "@forge/api": "^8.5.1",
+    "express": "^5.0.0"
   },
   "devDependencies": {
-    "@forge/cli": "^16.0.0",
-    "@types/node": "^20.0.0",
-    "typescript": "^5.3.0",
-    "vitest": "^1.0.0"
+    "typescript": "^5.5.0",
+    "vitest": "^2.0.0",
+    "@types/node": "^22.0.0",
+    "@types/express": "^5.0.0"
   }
 }

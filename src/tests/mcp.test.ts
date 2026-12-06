@@ -2,8 +2,8 @@
 //
 //   npm test                       # runs all tests
 //   npx vitest run src/tests/mcp.test.ts   # runs just this file
-import { describe, expect, it, vi } from "vitest";
-import { handleMcpRequest, buildMcpTools } from "../lib/mcp-server";
+import { describe, expect, it } from "vitest";
+import { handleMcpRequest, buildMcpTools, type McpToolSpec } from "../lib/mcp-server";
 
 const llm = {
   baseUrl: "https://example.invalid/v1",
@@ -62,7 +62,7 @@ describe("atlas.mcp tools list shape", () => {
 
   it("triage_issue requires issueKey", () => {
     const tools = buildMcpTools(llm);
-    const triage = tools.find((t) => t.name === "atlas.triage_issue");
+    const triage = tools.find((t: McpToolSpec) => t.name === "atlas.triage_issue");
     expect(triage?.inputSchema.required).toContain("issueKey");
   });
 });

@@ -1,0 +1,197 @@
+# ============================================================
+# Atlas — Forge Rovo Agent + Skill for Codegeist 2026
+# App ID: ari:cloud:ecosystem::app/f446d07a-36f5-4c53-94e9-832d0dc7f8a3
+# ============================================================
+
+modules:
+  # ----------------------------------------------------------
+  # Function modules — one per exported handler in src/
+  # handler format: <filename>.<exportName>
+  # ----------------------------------------------------------
+  function:
+    - key: atlas
+      handler: rovo-agent.triageIssue
+    - key: atlasReview
+      handler: rovo-agent.draftCodeReview
+    - key: atlasTestplan
+      handler: rovo-agent.buildTestPlan
+    - key: atlasSkillFn
+      handler: rovo-skill.runSkill
+    - key: atlasMcpProxy
+      handler: rovo-skill.callMcp
+    - key: atlasHealth
+      handler: rovo-agent.health
+    - key: atlasConfirm
+      handler: rovo-agent.handleConfirm
+    - key: atlasIssueUpd
+      handler: rovo-agent.handleIssueUpdated
+    - key: atlasMcpEp
+      handler: rovo-agent.handleMcp
+
+  # ----------------------------------------------------------
+  # Rovo Agent — conversational entry point for Atlas
+  # ----------------------------------------------------------
+  rovo:agent:
+    - key: rovo-agent
+      name: Atlas Agent
+      description: Atlas autonomous Jira agent for triage, code review, and test plans with a human Ship-it gate.
+      prompt: Atlas is an autonomous Jira agent for Codegeist 2026. Use atlas-triage to triage issues, atlas-review to draft code reviews, and atlas-testplan to build test plans. All Jira reads are safe. All Jira writes require the human to say Ship it first.
+      conversationStarters:
+        - Triage issue ATLAS-42
+        - Build test plan for ATLAS-10
+        - Draft code review for PR #123
+      actions:
+        - atlas-triage
+        - atlas-review
+        - atlas-testplan
+      skills:
+        - atlas-skill
+
+  # ----------------------------------------------------------
+  # Rovo Skill — packages the 3 core actions for the agent
+  # ----------------------------------------------------------
+  rovo:skill:
+    - key: atlas-skill
+      name: Atlas Skill
+      description: Atlas skill for Jira triage, code review, and test plan generation.
+      source:
+        dir: skills/atlas-skill
+      dependencies:
+        tools:
+          - atlas-triage
+          - atlas-review
+          - atlas-testplan
+
+  # ----------------------------------------------------------
+  # Rovo MCP — exposes the 3 actions as native MCP tools
+  # Endpoint: https://mcp.atlassian.com/forge/f446d07a-...
+  # ----------------------------------------------------------
+  rovo:mcp:
+    - key: atlas-mcp
+      name: Atlas MCP
+      tools:
+        - atlas-triage
+        - atlas-review
+        - atlas-testplan
+
+  # ----------------------------------------------------------
+  # Action modules — one per skill (all GET / read operations)
+  # ----------------------------------------------------------
+  action:
+    - key: atlas-triage
+      name: Triage Issue
+      function: atlas
+      actionVerb: GET
+      description: Analyze a Jira issue and return severity, impact, and suggested next-step.
+      inputs:
+        issueKey:
+          title: Issue Key
+          type: string
+          required: true
+          description: Jira issue key (e.g. ATLAS-42)
+        project:
+          title: Project Key
+          type: string
+          required: false
+          description: Jira project key. Defaults to the issue project if omitted.
+    - key: atlas-review
+      name: Draft Code Review
+      function: atlasReview
+      actionVerb: GET
+      description: Read a PR or diff and produce line-level review comments.
+      inputs:
+        issueKey:
+          title: Issue Key
+          type: string
+          required: true
+          description: Jira issue key related to the pull request or diff.
+        prUrl:
+          title: PR URL
+          type: string
+          required: false
+          description: GitHub or GitLab pull request URL.
+    - key: atlas-testplan
+      name: Build Test Plan
+      function: atlasTestplan
+      actionVerb: GET
+      description: Decompose a feature issue into test cases mapped to TWG nodes.
+      inputs:
+        issueKey:
+          title: Issue Key
+          type: string
+          required: true
+          description: Jira issue key (feature or epic).
+        project:
+          title: Project Key
+          type: string
+          required: false
+          description: Jira project key.
+
+  # ----------------------------------------------------------
+  # Web triggers — dynamic type, no built-in auth.
+  # Handlers implement their own auth via ATLAS_WEBHOOK_SECRET.
+  # ----------------------------------------------------------
+  webtrigger:
+    - key: mcp-endpoint
+      function: atlasMcpEp
+      urlFormat: v2
+      response:
+        type: dynamic
+      description: JSON-RPC 2.0 MCP endpoint for protocol 2025-03-26.
+    - key: confirm-endpoint
+      function: atlasConfirm
+      urlFormat: v2
+      response:
+        type: dynamic
+      description: Records a Ship it confirmation for an issue and task.
+    - key: issue-updated-endpoint
+      function: atlasIssueUpd
+      urlFormat: v2
+      response:
+        type: dynamic
+      description: Triggered on jira.issue_updated product events.
+    - key: health-endpoint
+      function: atlasHealth
+      urlFormat: v2
+      response:
+        type: dynamic
+      description: Liveness probe returning 200 with ok true.
+
+# ============================================================
+# Permissions — scopes required by the app
+# ============================================================
+permissions:
+  scopes:
+    - "read:jira-work"
+    - "write:jira-work"
+  external:
+    fetch:
+      backend:
+        - address: "api.groq.com"
+
+# ============================================================
+# Remotes — external back ends the app can reach
+# ============================================================
+remotes:
+  - key: groq-llm
+    baseUrl: "https://api.groq.com"
+    operations:
+      - fetch
+
+# ============================================================
+# App metadata (top-level section)
+# ============================================================
+app:
+  id: ari:cloud:ecosystem::app/f446d07a-36f5-4c53-94e9-832d0dc7f8a3
+  runtime:
+    name: nodejs24.x
+    memoryMB: 512
+    architecture: arm64
+  rovo:
+    tag: atlas
+    description: Jira triage, code review, and test plan agent with a human Ship-it gate.
+    keywords:
+      - triage
+      - code-review
+      - testplan
+      - jira

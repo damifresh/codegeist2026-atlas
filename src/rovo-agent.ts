@@ -1,0 +1,117 @@
+// Atlas — Rovo Agent entrypoint for Codegeist 2026.
+//
+// This module is invoked by the Rovo agent runtime. The agent's prompt,
+// conversation starters, and action/skill registrations are declared in
+// manifest.yml. The JS/TS code here provides the *implementations* of those
+// actions (the `function:` handlers pointed to in the manifest).
+//
+// Surface presented to the Rovo agent:
+//   - `triageIssue(payload)`   -> POST /atlas/triage  (manifest action `atlas-triage`)
+//   - `draftCodeReview(payload)` -> POST /atlas/review  (manifest action `atlas-review`)
+//   - `buildTestPlan(payload)`  -> POST /atlas/testplan  (manifest action `atlas-testplan`)
+//   - `handleMcpRequest(body)`  -> POST /mcp  (manifest web trigger)
+//   - `handleConfirm(body)`     -> POST /atlas/confirm  (manifest web trigger)
+//   - `handleIssueUpdated(body)`-> POST /atlas/issue-updated  (manifest web trigger)
+//   - `health()`                -> GET /health
+
+import { handleMcpRequest } from "./lib/mcp-server";
+import { runTriageSkill } from "./lib/skills/triage-issue";
+import { runCodeReviewSkill } from "./lib/skills/draft-code-review";
+import { runTestPlanSkill } from "./lib/skills/build-test-plan";
+import type { AgentConfig } from "./lib/types";
+
+// ---------------------------------------------------------------------------
+// Runtime LLM config (BYO — no Forge LLM credits used)
+// ---------------------------------------------------------------------------
+
+function getLLMConfig(): AgentConfig["llm"] {
+  const baseUrl = process.env.ATLAS_LLM_BASE_URL;
+  const apiKey = process.env.ATLAS_LLM_API_KEY;
+  const model = process.env.ATLAS_LLM_MODEL;
+  const temperature = process.env.ATLAS_LLM_TEMPERATURE
+    ? parseFloat(process.env.ATLAS_LLM_TEMPERATURE)
+    : undefined;
+  const maxTokens = process.env.ATLAS_LLM_MAX_TOKENS
+    ? parseInt(process.env.ATLAS_LLM_MAX_TOKENS, 10)
+    : undefined;
+  if (!baseUrl || !apiKey || !model) {
+    throw new Error(
+      "Missing ATLAS_LLM_BASE_URL/ATLAS_LLM_API_KEY/ATLAS_LLM_MODEL env vars. " +
+        "Wire them via `forge remote-secret` or `forge tunnel` env. " +
+        "Optional: ATLAS_LLM_TEMPERATURE (default 0.2), ATLAS_LLM_MAX_TOKENS (default 2048).",
+    );
+  }
+  return { baseUrl, apiKey, model, temperature, maxTokens };
+}
+
+// ---------------------------------------------------------------------------
+// Action handlers (registered in manifest.yml under `rovo:agent.actions`)
+// ---------------------------------------------------------------------------
+
+export async function triageIssue(payload: {
+  issueKey: string;
+  project?: string;
+}): Promise<Record<string, unknown>> {
+  console.log(
+    `ATLAS ACTION: triageIssue issue=${payload.issueKey} ts=${Date.now()}`,
+  );
+  const llm = getLLMConfig();
+  const result = await runTriageSkill(payload, llm);
+  return result;
+}
+
+export async function draftCodeReview(payload: {
+  issueKey: string;
+  prUrl?: string;
+}): Promise<Record<string, unknown>> {
+  console.log(
+    `ATLAS ACTION: draftCodeReview issue=${payload.issueKey} ts=${Date.now()}`,
+  );
+  const llm = getLLMConfig();
+  const result = await runCodeReviewSkill(payload, llm);
+  return result;
+}
+
+export async function buildTestPlan(payload: {
+  issueKey: string;
+  project?: string;
+}): Promise<Record<string, unknown>> {
+  console.log(
+    `ATLAS ACTION: buildTestPlan issue=${payload.issueKey} ts=${Date.now()}`,
+  );
+  const llm = getLLMConfig();
+  const result = await runTestPlanSkill(payload, llm);
+  return result;
+}
+
+// ---------------------------------------------------------------------------
+// Web-trigger handlers (registered in manifest.yml under `webTrigger`)
+// ---------------------------------------------------------------------------
+
+export async function handleMcp(body: unknown): Promise<Record<string, unknown>> {
+  const out = await handleMcpRequest(body, getLLMConfig());
+  return out as Record<string, unknown>;
+}
+
+export async function handleConfirm(body: {
+  issueKey?: string;
+  taskId?: string;
+}): Promise<Record<string, unknown>> {
+  console.log(
+    `ATLAS CONFIRM: issue=${body.issueKey} task=${body.taskId ?? "n/a"} ts=${Date.now()}`,
+  );
+  return { ok: true, issueKey: body.issueKey, taskId: body.taskId ?? null };
+}
+
+export async function handleIssueUpdated(body: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const issue = (body.issue ?? {}) as Record<string, unknown>;
+  const issueKey = String(issue.key ?? "unknown");
+  console.log(
+    `ATLAS ISSUE-UPDATED: key=${issueKey} actor=${JSON.stringify(body.user ?? "n/a")}`,
+  );
+  return { ok: true, issueKey, status: "scheduled" };
+}
+
+export async function health(): Promise<Record<string, unknown>> {
+  return { ok: true, app: "atlas-remote", ts: Date.now() };
+}

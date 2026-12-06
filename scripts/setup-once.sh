@@ -43,16 +43,17 @@ if [ -z "$SPACE_ID" ]; then
 fi
 echo "  Space ID: $SPACE_ID"
 
-echo "==> 3/9 forge login"
-# forge login opens a browser for you to authenticate. If the browser
-# can't open (non-interactive agent shell), it will fall back to a
-# device-code flow that prints a URL — open it manually.
-npx forge login || {
-  echo "  forge login failed. If you are running this from an agent shell,"
-  echo "  set FORGE_EMAIL + FORGE_API_TOKEN (fresh tokens) in your env,"
-  echo "  or run 'npx forge login' in your own terminal first, then re-run."
-  exit 1;
-}
+echo "==> 3/9 forge login (skip if already authenticated)"
+if npx forge whoami 2>/dev/null | grep -q "Logged in as"; then
+  echo "  Already logged in: $(npx forge whoami 2>/dev/null | grep 'Logged in as' | head -1)"
+else
+  echo "  Not logged in. Running forge login (opens browser for auth)."
+  npx forge login || {
+    echo "  forge login failed. Set FORGE_EMAIL + FORGE_API_TOKEN in your env,"
+    echo "  or run 'npx forge login' in your own terminal first, then re-run."
+    exit 1
+  }
+fi
 
 echo "==> 4/9 forge create atlas --preset=rovo-agent-skill -s $SPACE_ID -y"
 # Back up the current scaffold so we can diff + restore if needed.

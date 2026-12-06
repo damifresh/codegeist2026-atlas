@@ -8,7 +8,7 @@
 // /rest/api/3/issue/<KEY>?fields=summary,description,status,...
 // and Forge's `route()` helper builds the Route object safely.
 
-import api, { route, type Route } from "@forge/api";
+import api, { route } from "@forge/api";
 
 export type JiraIssueSnapshot = {
   key: string;

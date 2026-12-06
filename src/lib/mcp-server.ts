@@ -16,11 +16,11 @@
 //     "result": { "content": [{type: "text", text: "..."}] }
 //   }
 
-import type { AgentConfig, SkillParams } from "./types";
+import type { AgentConfig } from "./types";
 import { runTriageSkill } from "./skills/triage-issue";
 import { runCodeReviewSkill } from "./skills/draft-code-review";
 import { runTestPlanSkill } from "./skills/build-test-plan";
-import { callLLM, type ToolCall, type ToolResult, type ToolRuntime } from "./agent-loop";
+import { callLLM } from "./agent-loop";
 import { createJiraAccess } from "./jira-access";
 
 type Json = Record<string, unknown>;
@@ -42,36 +42,6 @@ export type McpToolSpec = {
 export function buildMcpTools(llm: AgentConfig["llm"]): McpToolSpec[] {
   const jira = createJiraAccess();
 
-  const jiraTools: ToolRuntime = {
-    call: async (tc: ToolCall): Promise<ToolResult> => {
-      try {
-        switch (tc.name) {
-          case "jira.get_issue":
-            return { ok: true, data: await jira.getIssue(tc.args.issueKey as string) };
-          case "jira.update_issue":
-            return {
-              ok: true,
-              data: await jira.updateIssue(
-                tc.args.issueKey as string,
-                tc.args.fields as Record<string, unknown>,
-              ),
-            };
-          case "jira.add_comment":
-            return {
-              ok: true,
-              data: await jira.addComment(
-                tc.args.issueKey as string,
-                tc.args.body as string,
-              ),
-            };
-          default:
-            return { ok: false, data: null, error: "unknown tool" };
-        }
-      } catch (e) {
-        return { ok: false, data: null, error: String(e) };
-      }
-    },
-  };
 
   return [
     {

@@ -99,9 +99,6 @@ function linkName(id: string | undefined, fallback?: string): string {
 
 type Json = Record<string, unknown>;
 
-function pick(obj: Json, key: string): unknown {
-  return obj[key];
-}
 
 export function createJiraTwgAdapter(): TwgAdapter {
   return {
