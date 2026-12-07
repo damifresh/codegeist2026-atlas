@@ -52,7 +52,7 @@ This is a hard policy, not a default. We deliberately excluded Forge LLMs.
 
 - `@forge/api` **v8.5.1** (real SDK surface: `api.requestJira` + `route` + `api.asApp()`)
 - TypeScript 5, `forge.config.js` + `.forge/*.cts` manifests
-- vitest (9 tests, < 300 ms)
+- vitest (14 tests, < 300 ms)
 - JSON-RPC 2.0 MCP server (protocol version `2025-03-26`)
 
 No Forge LLM. No external service (BYO LLM key is the only secret).
@@ -62,7 +62,7 @@ No Forge LLM. No external service (BYO LLM key is the only secret).
 ```bash
 npm install
 npx tsc --noEmit            # 0 errors
-npx vitest run              # 9/9 tests, < 300 ms
+npx vitest run              # 14 tests, < 300 ms
 
 # Deploy (requires a Forge Developer Space; CLI runs non-interactively for agents):
 #   forge login              # (you do this on your terminal)
@@ -153,16 +153,19 @@ and tests all depend on the interface, not the implementation.
 ## MCP Server
 
 Wire: JSON-RPC 2.0 (protocol version `2025-03-26`).
-Tools exposed (6 total):
+Tools exposed (9 total — 3 skills + 5 `atlas.jira_*` primitives + `atlas.llm_echo`):
 
 | Name | Description |
 |---|---|
 | `atlas.triage_issue` | Triage a Jira issue (gated write) |
 | `atlas.draft_code_review` | Append a code-review comment (comment-only) |
 | `atlas.build_test_plan` | Build a Given/When/Then plan from TWG context (comment-only) |
-| `jira.get_issue` | Fetch a snapshot (key, summary, status, priority, labels, assignee) |
-| `jira.add_comment` | Append a markdown comment |
-| `jira.update_issue` | Update fields (priority, labels, status) — **blocked if `shipIt:false`** |
+| `atlas.jira_get_issue` | Fetch a snapshot (key, summary, status, priority, labels, assignee) |
+| `atlas.jira_list_projects` | List projects visible to the app token (bootstrap aid) |
+| `atlas.jira_create_issue` | Create an issue in a project (bootstrap aid) |
+| `atlas.jira_create_project` | Create a project (bootstrap aid) |
+| `atlas.jira_add_comment` | Append a markdown comment to an issue |
+| `atlas.llm_echo` | One-shot BYO-LLM round-trip (wire-path diagnostic, no Jira) |
 
 All `atlas.*` tools are hardcoded to `shipItConfirmed: false` at the MCP
 boundary. A client that wants a write must use the Forge Rovo path (where
@@ -172,7 +175,7 @@ the UI surfaces the "Ship it" button).
 
 ```bash
 npx tsc --noEmit   # 0 errors (catches any drift from the real @forge/api surface)
-npx vitest run     # 9 tests, < 300 ms, no network, no Forge runtime
+npx vitest run     # 14 tests, < 300 ms, no network, no Forge runtime
 ```
 
 The test suite uses a `tsconfig.json` `paths` stub for `@forge/apis`
@@ -182,7 +185,7 @@ v8.5.1 package), which `tsc --noEmit` checks against the actual SDK
 typings. This is important: the stub masks the fake import, but `tsc`
 still enforces the real package's type surface.
 
-## Status (Dec 6, 2026)
+## Status (Dec 7, 2026)
 
 | Deliverable | Status |
 |---|---|
@@ -191,14 +194,16 @@ still enforces the real package's type surface.
 | 3 skills | ✅ |
 | TWG adapter (EAP-free) | ✅ |
 | MCP server (9 tools) | ✅ |
-| Test suite (9 tests) | ✅ |
+| Test suite (14 tests) | ✅ |
 | `tsc --noEmit` | ✅ 0 errors |
-| DevPost written explanation | ✅ drafted (human review before day 11) |
+| DevPost written explanation | ✅ |
 | Day 1 progress log | ✅ |
-| Forge app deployed | ⏳ (blocked on Developer Space creation) |
-| Demo video | ⏳ (day 10) |
+| Forge app deployed (production, v2.0.0) | ✅ env `6296d8eb-…`, site `one-atlas-cdgn.atlassian.net` |
+| Demo video | ✅ (public YouTube, < 5 min) |
+| Distribution | ✅ "Sharing with anyone", Jira |
+| Public repo + policy | ✅ `#privacy` anchor |
 
-See `docs/day1-progress-log.md` for the full log and the decision list.
+See `docs/day1-progress-log.md` and `docs/progress-2026-12-06-session2.md` for the full log and decision list.
 
 ## License
 

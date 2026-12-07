@@ -7,7 +7,7 @@
 
 ## Pre-flight (must be true before hitting Record)
 
-- [ ] `forge tunnel` is running (app v3.8.0 hot-reloaded, deployed) — confirm in terminal
+- [ ] `forge tunnel` is running (production v2.0.0 deployed) — confirm in terminal
 - [ ] Browser tab A: Jira board for **TD** at `https://one-atlas-cdgn.atlassian.net` — board shows Epic, API Standard ticket, Bug (created by `scripts/bootstrap-demo.mjs`)
 - [ ] Browser tab B: the **Bug** ticket (the one with the red "is blocked by" link to the API ticket) — Atlas panel visible on the right, gate reads `🔒 Ship-it gate: BLOCKED`
 - [ ] Terminal tab: repo root, `JIRA_BEARER_TOKEN` exported (only needed if re-running bootstrap)

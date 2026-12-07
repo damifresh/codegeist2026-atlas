@@ -7,7 +7,7 @@
 > - LLM: Groq `llama-3.3-70b-versatile` via `https://api.groq.com` (manifest `remotes` + egress allowlist)
 > - Frontend: `src/frontend/index.tsx`, UI Kit only, "Setup Demo Data" + "Ship-it gate" + 3 skill buttons
 > - `scripts/bootstrap-demo.mjs` creates `TD` (Tally Dev) + Epic + API ticket + Bug + `is blocked by` link
-> - Deployed: app `atlas`, v3.8.0, development env, installed on `one-atlas-cdgn.atlassian.net`
+> - **Deployment (Dec 7, 2026):** Forge app `atlas`, **v2.0.0, production env** (`6296d8eb-6b6c-4b43-a87d-018dd0dc7f8a3`), deployed Dec 6 2026 16:15 UTC. Distribution = "Sharing with anyone", Jira. Live install link above. (The "v3.8.0, development" line that followed was stale and has been superseded.)
 
 ---
 
@@ -30,7 +30,9 @@ Every skill is also exposed as an **MCP tool** (JSON-RPC 2.0, protocol `2025-03-
 
 The **test-plan skill** is the Best Teamwork Graph play: it reads `issuelinks` + `customfield_10014` (epic) + `components` + `labels` via plain Jira REST v3 (no EAP whitelist) and injects that graph context into the prompt, so the Given/When/Then cases cite the real workstream. The adapter is a one-file interface — swap in `api.asUser().requestTeamworkGraph` when the tenant is EAP-pooled.
 
-**Deployed:** Forge app `atlas`, v3.8.0, development, installed on `https://one-atlas-cdgn.atlassian.net` (Jira). **Road ahead:** Forge Marketplace listing (needs the EAP swap + E2E smoke steps), board-level batch triage, Confluence integration where `build_test_plan` cites the epic's design doc.
+**Deployed:** Forge app `atlas`, v2.0.0, production env (`6296d8eb-6b6c-4b43-a87d-018dd0dc7f8a3`), installed on `https://one-atlas-cdgn.atlassian.net`. Distribution: "Sharing with anyone", Jira — any org can install from the public Forge install link.
+
+**Road ahead:** Forge Marketplace listing (the EAP-free TWG adapter is a one-file swap for `api.asUser().requestTeamworkGraph`, so the upgrade is a 1-file change); board-level batch triage (a CI job + the existing `atlas.triage_issue` tool); Confluence integration so `build_test_plan` can cite the epic's design doc; and an audit-log UI that renders the existing typed `AgentTrace` as a timeline, making "human in the loop" visible in the issue view rather than only in the logs.
 
 ---
 
@@ -236,7 +238,7 @@ Every `atlas.*` skill on the MCP path is hardcoded to `shipItConfirmed: false` i
 
 **4.** The demo data is one-click. A Setup button (or a plain Node script) creates an `TD` (Tally Dev) project, an Epic, an API ticket, a Bug, and an `is blocked by` link in under a minute. The agent's link-aware triage then reads that edge to decide BLOCKED vs. PROCEED. The test-plan skill reads the epic, the blocked-by link, components, and labels — all plain Jira REST v3, no EAP whitelist.
 
-**5.** It's deployed. Forge app `atlas`, v3.8.0, installed on a real Jira site (`one-atlas-cdgn.atlassian.net`). The video is < 5 minutes, public on YouTube. Code, tests (9/9 green, sub-300 ms), and this write-up are in the repo. Built for Codegeist 2026 — the "AI agents in the workplace" theme, answered with an agent that works on the org's LLM budget and never writes without permission.
+**5.** It's deployed. Forge app `atlas`, v2.0.0, production env (env id `6296d8eb-6b6c-4b43-a87d-018dd0dc7f8a3`), installed on `one-atlas-cdgn.atlassian.net`. The video is < 5 minutes, public on YouTube. Code, tests (14 tests, < 300 ms), and this write-up are in the public repo — `github.com/damifresh/codegeist2026-atlas`. Built for Codegeist 2026, "Apps for Software Teams" track, answering the "AI agents in the workplace" theme with an agent that works on the org's LLM budget and never writes without permission.
 
 ---
 
